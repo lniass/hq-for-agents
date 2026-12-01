@@ -201,6 +201,11 @@ Turn it off by saying "stop caveman" or "normal mode", or remove the line.
 - Read the router's thread id from the registry every time. A worker once
   reported to a retired router after a handoff.
 - Idle sweeps still cost context, so the cadence slows when nothing is expected.
+- T3 settles a thread by itself at the end of a turn once its linked PRs are
+  merged, and PRs opened from a thread link automatically. A worker that
+  merged into main and then asked the user something vanished from the active
+  list. Workers now unsettle their own thread on `needs-user`/`blocked` turns,
+  and HQ unsettles owner threads on such reports and in every sweep.
 
 ## Credits
 
