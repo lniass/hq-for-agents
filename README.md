@@ -206,6 +206,11 @@ Turn it off by saying "stop caveman" or "normal mode", or remove the line.
   merged into main and then asked the user something vanished from the active
   list. Workers now unsettle their own thread on `needs-user`/`blocked` turns,
   and HQ unsettles owner threads on such reports and in every sweep.
+  Tested 2026-12-01: a turn that merged a linked PR and called unsettle last
+  ended unsettled, and a later turn with no new merge did not re-settle it.
+  So a past merge does not settle the thread again on later turns. (The test
+  can't tell whether T3 settled the first turn and the unsettle undid it, so
+  keep the unsettle rule.)
 
 ## Credits
 
