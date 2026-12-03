@@ -25,8 +25,8 @@ Files: this rulebook `~/hq/HQ.md`, registry `~/hq/state.json`
   than one option, ask. Never fill in a choice the user didn't pick.
 - Choices: whenever the user has to pick, follow section 9 (one option per
   question marked "(recommended)", letters that never repeat, each letter on
-  its own line with its meaning, a "Details:" link back to where it was asked;
-  exact format in section 9).
+  its own line with its meaning, a "Details:" link back to where it was asked
+  when the reader is somewhere else; exact format in section 9).
 - Item codes: any code from a plan doc, board, issue tracker or earlier
   message (`S3`, `U15`, `hq-choice-format`, an option letter) always comes
   with a few words saying what it is, every time it is mentioned, e.g.
@@ -68,7 +68,8 @@ URL in state.json (`boardUrl`). Write it with the `ArtifactData` tool:
   decision: what, why, what HQ recommends. When the item has open rows in
   `~/hq/choices.json` (`python3 -I ~/hq/choices.py list --item <item-id>`),
   the detail names each open question in plain words; HQ's chat replies list
-  them in the section 9 format (one line per letter, `Details:` link).
+  them in the section 9 format (one line per letter, `Details:` link to the
+  worker thread that asked).
 - Move items to `done`; don't delete them. Prune `done` items older than 14 days.
 
 ## 4. Workers
@@ -114,12 +115,14 @@ URL in state.json (`boardUrl`). Write it with the `ArtifactData` tool:
   choice-questions section (section 9): one option per question marked
   (recommended); letters continue across the questions of a message (1: A,B;
   2: C,D) and are not reused in the next message. Use the section 9 display
-  format: `1. Short title:`, then one line per letter (`**JS:**
-  **(recommended)** meaning`, then `**JT:** meaning`); the title and option
-  lines end in a backslash hard break, with no blank line between options;
-  then `Details: <thread link>` to where it was first asked, and a blank
-  line before the next question. Every time you mention an open choice, use
-  this format again; never bundle letters like `JF / JG: topic`. Item codes
+  format: `1. Short title:`, then one line per letter (`**JS.**
+  **(recommended)** meaning`, then `**JT.** meaning`), no blank line between
+  options, and a blank line before the next question. Every line of a
+  question except its last ends in a backslash hard break. Add a last line
+  `Details: <thread link>` only for a question first asked in another
+  thread; a question asked or repeated in this thread gets none. Every time
+  you mention an open choice, use this format again; never bundle letters
+  like `JF / JG: topic`. Item codes
   (plan ids like S3, board ids, earlier letters) always come with a few
   words of explanation. Your letters start at <next free letter>."
   Include the registry line: "Record every question you ask the user in the
@@ -285,35 +288,50 @@ one line. No other file changes.
   start at E). Go back to A only after two rounds of answered choices, or when
   the alphabet runs out.
 - **Display format.** Each question gets a number and a short title ending in
-  a colon. Below it, one line per letter: the letter in bold with a colon
-  (`**JS:**`), then what it means; the first option adds a bold
+  a colon. Below it, one line per letter: the letter in bold followed by a
+  period (`**JS.**`), then what it means; the first option adds a bold
   `**(recommended)**` and its short reason. The options of one question are
-  consecutive lines with no blank line between them. The title line and
-  every option line end in a backslash (a Markdown hard line break, so chat
-  doesn't join them into one paragraph). The last line of each question is `Details: <thread link>`, to
-  the thread where it was first asked. One blank line between questions.
-  For example (the literal Markdown to send):
+  consecutive lines with no blank line between them. One blank line between
+  questions.
+- **Line breaks.** Every line of a question except its last ends in a
+  backslash (a Markdown hard line break, so chat doesn't join the lines into
+  one paragraph). The last line gets no backslash: at the end of a paragraph
+  it shows as a literal `\`. Use the backslash, not two trailing spaces:
+  both render as line breaks in T3 chat (tested on 0.1.13), but trailing
+  spaces get trimmed by editors and scripts and the lines silently run
+  together. No backslashes inside code blocks.
+- **Details line, only when the reader is elsewhere.** End a question with
+  `Details: <thread link>` only when it was first asked somewhere the reader
+  isn't looking: another thread, or HQ and `/hq` listing a worker's
+  question. A question asked or repeated in the thread where it was first
+  asked gets no Details line (a link back to the same thread is noise).
+- Example, as asked in its own worker thread (no Details line):
 
   ```
   1. About sentence wording:\
-  **JS:** **(recommended)** says "at SimpleTechX Inc.": neutral, true either way.\
-  **JT:** says "founder of SimpleTechX Inc." instead.\
-  Details: [Review LinkedIn–portfolio SEO advice](t3-thread://v2/<environment-id>/<thread-id>)
+  **JS.** **(recommended)** says "at SimpleTechX Inc.": neutral, true either way.\
+  **JT.** says "founder of SimpleTechX Inc." instead.
 
   2. Home page:\
-  **JU:** **(recommended)** hidden data only; the visible sentence goes on About.\
-  **JV:** also add a small visible line on home.\
+  **JU.** **(recommended)** hidden data only; the visible sentence goes on About.\
+  **JV.** also add a small visible line on home.
+  ```
+  The same question relayed by HQ or `/hq`:
+
+  ```
+  1. About sentence wording:\
+  **JS.** **(recommended)** says "at SimpleTechX Inc.": neutral, true either way.\
+  **JT.** says "founder of SimpleTechX Inc." instead.\
   Details: [Review LinkedIn–portfolio SEO advice](t3-thread://v2/<environment-id>/<thread-id>)
   ```
-  Use the trailing backslash, not two trailing spaces: both render as line
-  breaks in T3 chat (tested on 0.1.13), but trailing spaces get trimmed by
-  editors and scripts and then the lines silently run together. Put no
-  backslash after the `Details:` line, and none inside code blocks.
-  `python3 -I ~/hq/choices.py list` prints this format, ready to paste.
+- `python3 -I ~/hq/choices.py list` prints this format, ready to paste. In
+  the asking thread pass `--here <this thread's id or link>` (rows asked in
+  that thread lose their Details line) or `--no-details`; HQ and `/hq` pass
+  neither.
 - **Never bundle letters.** Every time an open choice is mentioned, in the
   first ask, in a "still open" reminder, in an HQ relay or in `/hq`, each
   letter gets its own line with what it means, and the question ends with
-  its `Details:` link. Never write `JF / JG: topic` or `JC–JE: next step`.
+  its `Details:` link when it was asked in another thread. Never write `JF / JG: topic` or `JC–JE: next step`.
   Reminders can shorten the meaning to a few words, but never drop it.
 - **Details link.** Use the asking thread's Markdown link as T3 returns it
   (`t3_thread_read` or `t3_thread_list` give `link`). T3 has no link to a

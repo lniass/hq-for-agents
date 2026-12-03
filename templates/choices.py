@@ -17,15 +17,19 @@ Usage (stdlib only; run with `python3 -I`):
   choices.py drop <id> [--note "<text>"]
       Closes a row that no longer needs an answer (status `dropped`).
 
-  choices.py list [--item <item-id>] [--status open|answered|dropped|all] [--json]
+  choices.py list [--item <item-id>] [--status open|answered|dropped|all]
+                  [--here <thread id or link> | --no-details] [--json]
       Prints rows (default: open) as Markdown in the HQ.md section 9 format,
       ready to paste into chat:
         1. Short title:\
-        **KA:** **(recommended)** meaning\
-        **KB:** meaning\
+        **KA.** **(recommended)** meaning\
+        **KB.** meaning\
         Details: <thread link>
-      The title and option lines end in a backslash (Markdown hard line
-      break); one blank line between questions. Non-open rows show their status after the title.
+      Every line of a question except its last ends in a backslash (Markdown
+      hard line break); one blank line between questions. Non-open rows show
+      their status after the title. The Details line is for readers in
+      another thread: `--here` drops it for rows asked in that thread (pass
+      your own thread id or link), `--no-details` drops it everywhere.
 
 The registry lives at $HQ_HOME/choices.json (default ~/hq/choices.json).
 Writes take an exclusive lock on choices.json.lock and replace the file
@@ -190,7 +194,21 @@ def close(args, status: str) -> None:
     print(f"{row['id']} {status}" + (f": {picked}" if picked else ""))
 
 
-def render(row: dict, n: int) -> str:
+def thread_key(value: str | None) -> str:
+    """Thread id from a t3-thread link (Markdown or bare), else the value itself."""
+    value = (value or "").strip()
+    m = re.search(r"t3-thread://v\d+/[^/\s)>]+/([^\s)>]+)", value)
+    return m.group(1) if m else value
+
+
+def asked_here(row: dict, here: str | None) -> bool:
+    if not here:
+        return False
+    key = thread_key(here)
+    return key in (row.get("threadId"), thread_key(row.get("threadLink")))
+
+
+def render(row: dict, n: int, details: bool = True) -> str:
     title = (row.get("title") or row["question"]).strip().rstrip(":?.").strip()
     status = ""
     if row["status"] != "open":
@@ -198,8 +216,11 @@ def render(row: dict, n: int) -> str:
     lines = [f"{n}. {title}:{status}\\"]
     for o in row["options"]:
         tag = " **(recommended)**" if o["letter"] == row["recommended"] else ""
-        lines.append(f"**{o['letter']}:**{tag} {o['meaning']}\\")
-    lines.append(f"Details: {row['threadLink']}")
+        lines.append(f"**{o['letter']}.**{tag} {o['meaning']}\\")
+    if details:
+        lines.append(f"Details: {row['threadLink']}")
+    else:
+        lines[-1] = lines[-1][:-1]  # a trailing backslash on a paragraph's last line shows literally
     return "\n".join(lines)
 
 
@@ -215,7 +236,9 @@ def cmd_list(args) -> None:
     if not rows:
         print(f"No {args.status if args.status != 'all' else ''} choices.".replace("  ", " "))
         return
-    print("\n\n".join(render(r, i) for i, r in enumerate(rows, 1)))
+    print("\n\n".join(
+        render(r, i, details=not (args.no_details or asked_here(r, args.here)))
+        for i, r in enumerate(rows, 1)))
 
 
 def main() -> None:
@@ -248,6 +271,9 @@ def main() -> None:
     ls.add_argument("--item")
     ls.add_argument("--status", choices=STATUSES + ("all",), default="open")
     ls.add_argument("--json", action="store_true")
+    where = ls.add_mutually_exclusive_group()
+    where.add_argument("--here", help="your thread id or link: omit Details for rows asked there")
+    where.add_argument("--no-details", action="store_true", help="omit every Details line")
     ls.set_defaults(func=cmd_list)
 
     args = p.parse_args()

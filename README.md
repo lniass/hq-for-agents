@@ -120,8 +120,9 @@ rule on in its next follow-up.
   with a reason. Letters never repeat, even across messages (1: A, B;
   2: C, D), so you can answer "1A, 2D". Every time a choice is mentioned,
   it shows as `1. Short title:`, then one compact line per letter
-  (`**JS:** **(recommended)** what it means`, never "JF / JG: topic"), then a
-  `Details:` link to the thread that asked it. Codes like `S3`
+  (`**JS.** **(recommended)** what it means`, never "JF / JG: topic"), plus
+  a `Details:` link to the thread that asked it when you're reading it
+  somewhere else. Codes like `S3`
   always come with a few words of explanation.
 - **Open-choices registry.** `~/hq/choices.json` lists every question still
   waiting on you, with its options, the recommended one and a link back.
