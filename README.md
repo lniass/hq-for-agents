@@ -119,8 +119,9 @@ rule on in its next follow-up.
   options. One option per question is marked "(recommended)", placed first,
   with a reason. Letters never repeat, even across messages (1: A, B;
   2: C, D), so you can answer "1A, 2D". Every time a choice is mentioned,
-  each letter is on its own line with what it means (never "JF / JG: topic"),
-  followed by a `Details:` link to the thread that asked it. Codes like `S3`
+  it shows as `1. Short title:`, then one compact line per letter
+  (`**JS:** **(recommended)** what it means`, never "JF / JG: topic"), then a
+  `Details:` link to the thread that asked it. Codes like `S3`
   always come with a few words of explanation.
 - **Open-choices registry.** `~/hq/choices.json` lists every question still
   waiting on you, with its options, the recommended one and a link back.
@@ -231,6 +232,10 @@ Turn it off by saying "stop caveman" or "normal mode", or remove the line.
 - Reminders like "JF / JG: topic" made users scroll back to find what each
   letter meant. Every mention now spells out each letter, with a link to
   where it was asked, and `~/hq/choices.json` keeps the full list.
+- Options separated by blank lines took a screen each, and plain newlines get
+  joined into one paragraph by chat Markdown. Options now sit on consecutive
+  lines ending in a backslash (a hard line break). Two trailing spaces also
+  work in T3, but editors and scripts trim them silently.
 - T3 thread links can't point at a single message (tested on 0.1.13), so the
   registry stores the message id next to the thread link.
 

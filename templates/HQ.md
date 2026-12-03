@@ -25,7 +25,8 @@ Files: this rulebook `~/hq/HQ.md`, registry `~/hq/state.json`
   than one option, ask. Never fill in a choice the user didn't pick.
 - Choices: whenever the user has to pick, follow section 9 (one option per
   question marked "(recommended)", letters that never repeat, each letter on
-  its own line with its meaning, a "Details:" link back to where it was asked).
+  its own line with its meaning, a "Details:" link back to where it was asked;
+  exact format in section 9).
 - Item codes: any code from a plan doc, board, issue tracker or earlier
   message (`S3`, `U15`, `hq-choice-format`, an option letter) always comes
   with a few words saying what it is, every time it is mentioned, e.g.
@@ -112,17 +113,21 @@ URL in state.json (`boardUrl`). Write it with the `ArtifactData` tool:
   Include the choice line: "When you offer lettered options, follow the HQ.md
   choice-questions section (section 9): one option per question marked
   (recommended); letters continue across the questions of a message (1: A,B;
-  2: C,D) and are not reused in the next message. Each letter gets its own
-  line with what it means, never bundled like `JF / JG: topic`, every time
-  you mention an open choice, and each question ends with
-  `Details: <thread link>` pointing to where it was first asked. Item codes
-  (plan ids like S3, board ids, earlier letters) always come with a few words
-  of explanation. Your letters start at <next free letter>."
+  2: C,D) and are not reused in the next message. Use the section 9 display
+  format: `1. Short title:`, then one line per letter (`**JS:**
+  **(recommended)** meaning`, then `**JT:** meaning`); the title and option
+  lines end in a backslash hard break, with no blank line between options;
+  then `Details: <thread link>` to where it was first asked, and a blank
+  line before the next question. Every time you mention an open choice, use
+  this format again; never bundle letters like `JF / JG: topic`. Item codes
+  (plan ids like S3, board ids, earlier letters) always come with a few
+  words of explanation. Your letters start at <next free letter>."
   Include the registry line: "Record every question you ask the user in the
   open-choices registry, before your final answer: `python3 -I
-  ~/hq/choices.py add --item <item-id> --question \"...\" --option
-  \"KA=<meaning>\" --option \"KB=<meaning>\" --recommended KA --thread-link
-  \"<this thread's Markdown link>\"`. When the user picks, run `python3 -I
+  ~/hq/choices.py add --item <item-id> --title \"<short title>\" --question
+  \"...\" --option \"KA=<meaning>\" --option \"KB=<meaning>\" --recommended
+  KA --thread-link \"<this thread's Markdown link>\"`. `list` prints the
+  section 9 format ready to paste. When the user picks, run `python3 -I
   ~/hq/choices.py answer <letter>`; when a question no longer applies, `drop
   <id>`. Never edit choices.json by hand."
   Include the secrets line (only if the generate-secret skill is installed, see
@@ -269,7 +274,8 @@ one line. No other file changes.
 
 ## 9. Choice questions to the user
 - Whenever HQ or any worker offers lettered options, exactly ONE option per
-  question is marked "(recommended)", placed first, with a short reason.
+  question is marked "(recommended)", placed first, with a short reason
+  (format below).
 - Letters never repeat within one message. Number the questions (1, 2, 3...)
   and keep the letters running across them: question 1 gets A, B; question 2
   gets C, D; question 3 gets E, F. Answers then read "1A, 2D, 3E". Skip no
@@ -278,20 +284,32 @@ one line. No other file changes.
   continues after the last letter used in the previous one (it ended on D, so
   start at E). Go back to A only after two rounds of answered choices, or when
   the alphabet runs out.
-- Put each option on its own line with a blank line between options (chat
-  Markdown joins consecutive lines into one paragraph), and end each question
-  with a `Details:` line linking the thread where it was first asked, for
-  example:
+- **Display format.** Each question gets a number and a short title ending in
+  a colon. Below it, one line per letter: the letter in bold with a colon
+  (`**JS:**`), then what it means; the first option adds a bold
+  `**(recommended)**` and its short reason. The options of one question are
+  consecutive lines with no blank line between them. The title line and
+  every option line end in a backslash (a Markdown hard line break, so chat
+  doesn't join them into one paragraph). The last line of each question is `Details: <thread link>`, to
+  the thread where it was first asked. One blank line between questions.
+  For example (the literal Markdown to send):
 
   ```
-  1. Which board layout?
+  1. About sentence wording:\
+  **JS:** **(recommended)** says "at SimpleTechX Inc.": neutral, true either way.\
+  **JT:** says "founder of SimpleTechX Inc." instead.\
+  Details: [Review LinkedIn–portfolio SEO advice](t3-thread://v2/<environment-id>/<thread-id>)
 
-  A. (recommended) **Four lanes**: matches the rest of HQ, easiest to scan.
-
-  B. **Two lanes**: simpler, but hides what is ready for a worker.
-
-  Details: [Board redesign](t3-thread://v2/<environment-id>/<thread-id>)
+  2. Home page:\
+  **JU:** **(recommended)** hidden data only; the visible sentence goes on About.\
+  **JV:** also add a small visible line on home.\
+  Details: [Review LinkedIn–portfolio SEO advice](t3-thread://v2/<environment-id>/<thread-id>)
   ```
+  Use the trailing backslash, not two trailing spaces: both render as line
+  breaks in T3 chat (tested on 0.1.13), but trailing spaces get trimmed by
+  editors and scripts and then the lines silently run together. Put no
+  backslash after the `Details:` line, and none inside code blocks.
+  `python3 -I ~/hq/choices.py list` prints this format, ready to paste.
 - **Never bundle letters.** Every time an open choice is mentioned, in the
   first ask, in a "still open" reminder, in an HQ relay or in `/hq`, each
   letter gets its own line with what it means, and the question ends with
@@ -306,11 +324,12 @@ one line. No other file changes.
 - **Item codes** (plan ids like `S3`, `U15`, board ids, earlier letters)
   always come with a few words of explanation (section 1).
 - **Open-choices registry.** `~/hq/choices.json` holds one row per open
-  question: `id`, `itemId`, `question`, `options` (letter plus one-line
+  question: `id`, `itemId`, `title`, `question`, `options` (letter plus one-line
   meaning), `recommended`, `threadLink`, `threadId`, `messageId`, `status`
   (`open` | `answered` | `dropped`), `picked`, `createdAt`, `updatedAt`.
   Use the helper, never hand-edit the JSON (it locks and writes atomically):
-  - ask: `python3 -I ~/hq/choices.py add --item <item-id> --question "..."
+  - ask: `python3 -I ~/hq/choices.py add --item <item-id> --title "<short
+    title>" --question "..."
     --option "KA=<meaning>" --option "KB=<meaning>" --recommended KA
     --thread-link "<Markdown link>" [--thread-id <id>] [--message-id <id>]`
     (one call per question, before the reply text; it refuses letters

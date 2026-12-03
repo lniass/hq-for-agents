@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""HQ open-choices registry: one row per question the user still has to answer.
+r"""HQ open-choices registry: one row per question the user still has to answer.
 
 Usage (stdlib only; run with `python3 -I`):
 
-  choices.py add --item <item-id> --question "<question>" \
+  choices.py add --item <item-id> --title "<short title>" --question "<question>" \
       --option "KA=<one-line meaning>" --option "KB=<one-line meaning>" \
       --recommended KA --thread-link "[<title>](t3-thread://...)" \
       [--thread-id <id>] [--message-id <id>]
@@ -18,8 +18,14 @@ Usage (stdlib only; run with `python3 -I`):
       Closes a row that no longer needs an answer (status `dropped`).
 
   choices.py list [--item <item-id>] [--status open|answered|dropped|all] [--json]
-      Prints rows (default: open) in the HQ.md section 9 format: the question,
-      one line per letter with its meaning, then "Details: <thread link>".
+      Prints rows (default: open) as Markdown in the HQ.md section 9 format,
+      ready to paste into chat:
+        1. Short title:\
+        **KA:** **(recommended)** meaning\
+        **KB:** meaning\
+        Details: <thread link>
+      The title and option lines end in a backslash (Markdown hard line
+      break); one blank line between questions. Non-open rows show their status after the title.
 
 The registry lives at $HQ_HOME/choices.json (default ~/hq/choices.json).
 Writes take an exclusive lock on choices.json.lock and replace the file
@@ -148,6 +154,7 @@ def cmd_add(args) -> None:
         data["choices"].append({
             "id": row_id,
             "itemId": args.item,
+            "title": (args.title or "").strip() or None,
             "question": args.question.strip(),
             "options": options,
             "recommended": rec,
@@ -183,12 +190,15 @@ def close(args, status: str) -> None:
     print(f"{row['id']} {status}" + (f": {picked}" if picked else ""))
 
 
-def render(row: dict) -> str:
-    lines = [f"{row['question']}  [{row['itemId']}, {row['status']}"
-             + (f", picked {row['picked']}" if row.get("picked") else "") + "]", ""]
+def render(row: dict, n: int) -> str:
+    title = (row.get("title") or row["question"]).strip().rstrip(":?.").strip()
+    status = ""
+    if row["status"] != "open":
+        status = f" ({row['status']}" + (f": {row['picked']}" if row.get("picked") else "") + ")"
+    lines = [f"{n}. {title}:{status}\\"]
     for o in row["options"]:
-        tag = " (recommended)" if o["letter"] == row["recommended"] else ""
-        lines += [f"{o['letter']}.{tag} {o['meaning']}", ""]
+        tag = " **(recommended)**" if o["letter"] == row["recommended"] else ""
+        lines.append(f"**{o['letter']}:**{tag} {o['meaning']}\\")
     lines.append(f"Details: {row['threadLink']}")
     return "\n".join(lines)
 
@@ -205,7 +215,7 @@ def cmd_list(args) -> None:
     if not rows:
         print(f"No {args.status if args.status != 'all' else ''} choices.".replace("  ", " "))
         return
-    print("\n\n".join(f"{i}. {render(r)}" for i, r in enumerate(rows, 1)))
+    print("\n\n".join(render(r, i) for i, r in enumerate(rows, 1)))
 
 
 def main() -> None:
@@ -214,6 +224,7 @@ def main() -> None:
 
     a = sub.add_parser("add", help="record a question the user must answer")
     a.add_argument("--item", required=True, help="board item id")
+    a.add_argument("--title", help="short title shown as '1. <title>:' (default: the question)")
     a.add_argument("--question", required=True)
     a.add_argument("--option", action="append", default=[], help="LETTER=meaning (repeat)")
     a.add_argument("--recommended", required=True)
