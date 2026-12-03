@@ -59,7 +59,7 @@ Type these in any thread. More commands will be added here as HQ grows.
 
 | Command | What it does |
 |---|---|
-| `/hq` | Shows what needs you: the Needs you items, plus links to the board and the HQ thread. |
+| `/hq` | Shows what needs you: the Needs you items and every open choice (one line per letter, with a link back), plus links to the board and the HQ thread. |
 | `/hq <instruction>` | Sends an instruction to HQ from whatever thread you're in. HQ acts on it in the HQ thread, and you get a one-line confirmation where you typed it. |
 
 Things you can ask with `/hq <instruction>`, in plain words:
@@ -86,11 +86,13 @@ rule on in its next follow-up.
 | File | What it is |
 |---|---|
 | [SETUP_PROMPT.md](SETUP_PROMPT.md) | The prompt you paste into your agent |
-| [templates/HQ.md](templates/HQ.md) | The rulebook HQ follows: role, modes, board, workers, sweep and idle pause, gates, handoff, choice questions |
+| [templates/HQ.md](templates/HQ.md) | The rulebook HQ follows: role, modes, board, workers, sweep and idle pause, gates, handoff, choice questions and the open-choices registry |
 | [templates/state.json](templates/state.json) | The registry: HQ thread id, board URL, watchdog id, mode, thresholds |
 | [templates/context_check.py](templates/context_check.py) | Checks a thread's context size and says when to hand off |
 | [templates/board.html](templates/board.html) | The board page (four lanes, Needs you first) |
 | [templates/hq-skill.md](templates/hq-skill.md) | The `/hq` command |
+| [templates/choices.py](templates/choices.py) | Helper for the open-choices registry (`add`, `answer`, `drop`, `list`) |
+| [templates/choices.json](templates/choices.json) | The open-choices registry, empty to start |
 | [templates/skills/generate-secret/](templates/skills/generate-secret/) | Optional: create secrets without showing them in chat |
 | [templates/skills/caveman/](templates/skills/caveman/) | Optional: a terse chat style that saves output tokens |
 | [docs/adapting.md](docs/adapting.md) | How to run HQ outside T3 Code |
@@ -116,7 +118,17 @@ rule on in its next follow-up.
 - **Tap-friendly choices.** Decisions come as numbered questions with lettered
   options. One option per question is marked "(recommended)", placed first,
   with a reason. Letters never repeat, even across messages (1: A, B;
-  2: C, D), so you can answer "1A, 2D".
+  2: C, D), so you can answer "1A, 2D". Every time a choice is mentioned,
+  each letter is on its own line with what it means (never "JF / JG: topic"),
+  followed by a `Details:` link to the thread that asked it. Codes like `S3`
+  always come with a few words of explanation.
+- **Open-choices registry.** `~/hq/choices.json` lists every question still
+  waiting on you, with its options, the recommended one and a link back.
+  Workers add and close rows with `~/hq/choices.py` (stdlib only, locked
+  atomic writes), and `/hq` shows them all in one place.
+- **Answer last.** Agents run their end-of-turn steps (context check, report
+  to HQ, registry) before writing the reply, so the full answer is the last
+  thing in the turn and never folded away behind tool calls.
 - **`/hq` from anywhere.** `/hq <instruction>` forwards to HQ. `/hq` alone
   shows what needs you.
 - **Context handoff.** Every thread checks its context size every 10 messages
@@ -211,6 +223,16 @@ Turn it off by saying "stop caveman" or "normal mode", or remove the line.
   So a past merge does not settle the thread again on later turns. (The test
   can't tell whether T3 settled the first turn and the unsettle undid it, so
   keep the unsettle rule.)
+
+- An agent wrote a full answer with options, then ran its end-of-turn tool
+  calls. T3 folded the answer and the user saw only the last line. The reply
+  now always comes after the tool calls, and mid-turn text uses
+  `send_to_user`.
+- Reminders like "JF / JG: topic" made users scroll back to find what each
+  letter meant. Every mention now spells out each letter, with a link to
+  where it was asked, and `~/hq/choices.json` keeps the full list.
+- T3 thread links can't point at a single message (tested on 0.1.13), so the
+  registry stores the message id next to the thread link.
 
 ## Credits
 
