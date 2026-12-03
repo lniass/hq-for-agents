@@ -23,10 +23,13 @@ Clone the repo to a temporary folder, or download these raw files:
 - https://raw.githubusercontent.com/lniass/hq-for-agents/main/templates/context_check.py
 - https://raw.githubusercontent.com/lniass/hq-for-agents/main/templates/board.html
 - https://raw.githubusercontent.com/lniass/hq-for-agents/main/templates/hq-skill.md
+- https://raw.githubusercontent.com/lniass/hq-for-agents/main/templates/choices.py
+- https://raw.githubusercontent.com/lniass/hq-for-agents/main/templates/choices.json
 
 Read each one fully before installing it. Then:
 - Create `~/hq/` (in the home folder of the user T3 runs as) and copy
-  `HQ.md`, `state.json`, `context_check.py` and `board.html` into it.
+  `HQ.md`, `state.json`, `context_check.py`, `board.html`, `choices.py` and
+  `choices.json` into it.
   Set `createdAt` in state.json to today's date.
 - Copy `hq-skill.md` to `~/.claude/skills/hq/SKILL.md`.
 - If Claude Code's home isn't `~/.claude`, set `CLAUDE_PROJECTS` for the
