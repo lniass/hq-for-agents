@@ -25,11 +25,12 @@ Clone the repo to a temporary folder, or download these raw files:
 - https://raw.githubusercontent.com/lniass/hq-for-agents/main/templates/hq-skill.md
 - https://raw.githubusercontent.com/lniass/hq-for-agents/main/templates/choices.py
 - https://raw.githubusercontent.com/lniass/hq-for-agents/main/templates/choices.json
+- https://raw.githubusercontent.com/lniass/hq-for-agents/main/templates/install_hook.py
 
 Read each one fully before installing it. Then:
 - Create `~/hq/` (in the home folder of the user T3 runs as) and copy
-  `HQ.md`, `state.json`, `context_check.py`, `board.html`, `choices.py` and
-  `choices.json` into it.
+  `HQ.md`, `state.json`, `context_check.py`, `board.html`, `choices.py`,
+  `choices.json` and `install_hook.py` into it.
   Set `createdAt` in state.json to today's date.
 - Copy `hq-skill.md` to `~/.claude/skills/hq/SKILL.md`.
 - If Claude Code's home isn't `~/.claude`, set `CLAUDE_PROJECTS` for the
@@ -37,8 +38,18 @@ Read each one fully before installing it. Then:
 
 ## 2. Test the context check
 Run `python3 -I ~/hq/context_check.py ctx-hq-setup-test-0001` with the nonce
-typed literally (no `$(...)`). It should print a session and a context size,
+typed literally (no `$(...)`; Codex: `--agent codex --nonce ctx-hq-setup-test-0001`). It should print a session and a context size,
 not an error. Then delete `~/hq/context-checks/` so the counts start clean.
+
+Optional, zero-token context check (ask me first; it edits my agent
+settings): if you run as Claude Code, run
+`python3 -I ~/hq/install_hook.py --agent claude --dry-run`, show me the
+result, and on my yes run it without `--dry-run`. It adds one Stop hook next
+to my existing settings, keeps a `.bak-hq` backup, and `--remove` undoes it.
+For Codex CLI use `--agent codex`, then set `[features] hooks = true` in
+`~/.codex/config.toml` and approve the hook with `/hooks`. Then add the
+agent to `contextHooks` in `~/hq/state.json` (e.g. `["claude"]`).
+Other agents: skip this; threads use the end-of-turn command instead.
 
 ## 3. Find this machine's work
 - List T3 projects (`t3_project_list`) and threads in all projects
