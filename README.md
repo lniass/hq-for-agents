@@ -90,10 +90,10 @@ rule on in its next follow-up.
 | [templates/state.json](templates/state.json) | The registry: HQ thread id, board URL, watchdog id, mode, thresholds |
 | [templates/context_check.py](templates/context_check.py) | Checks a thread's context size and says when to hand off |
 | [templates/install_hook.py](templates/install_hook.py) | Optional: installs the zero-token Stop hook for Claude Code or Codex |
-| [tests/](tests/) | Tests for the context check and hook installer (stdlib `unittest`) |
+| [tests/](tests/) | Tests for the context check, hook installer and choices registry (stdlib `unittest`) |
 | [templates/board.html](templates/board.html) | The board page (four lanes, Needs you first) |
 | [templates/hq-skill.md](templates/hq-skill.md) | The `/hq` command |
-| [templates/choices.py](templates/choices.py) | Helper for the open-choices registry (`add`, `answer`, `drop`, `list`) |
+| [templates/choices.py](templates/choices.py) | Helper for the open-choices registry (`add`, `answer`, `drop`, `list`, `history`, `reserve`, `migrate`) |
 | [templates/choices.json](templates/choices.json) | The open-choices registry, empty to start |
 | [templates/skills/generate-secret/](templates/skills/generate-secret/) | Optional: create secrets without showing them in chat |
 | [templates/skills/caveman/](templates/skills/caveman/) | Optional: a terse chat style that saves output tokens |
@@ -117,19 +117,25 @@ rule on in its next follow-up.
   launches up to 3 workers from Ready on its own.
 - **Gates.** Deploys, migrations, production settings, SSH, deletes and
   spending always wait for you, in every mode.
-- **Tap-friendly choices.** Decisions come as numbered questions with lettered
-  options. One option per question is marked "(recommended)", placed first,
-  with a reason. Letters never repeat, even across messages (1: A, B;
-  2: C, D), so you can answer "1A, 2D". Every time a choice is mentioned,
-  it shows as `1. Short title:`, then one compact line per letter
-  (`**JS.** **(recommended)** what it means`, never "JF / JG: topic"), plus
-  a `Details:` link to the thread that asked it when you're reading it
-  somewhere else. Codes like `S3`
-  always come with a few words of explanation.
-- **Open-choices registry.** `~/hq/choices.json` lists every question still
-  waiting on you, with its options, the recommended one and a link back.
-  Workers add and close rows with `~/hq/choices.py` (stdlib only, locked
-  atomic writes), and `/hq` shows them all in one place.
+- **Tap-friendly choices.** Each matter you have to decide gets a dated
+  number, `MMDD-N` (`1205-3` = the third matter raised on Dec 5, across all
+  threads), and keeps it in every reminder. Its first line says in 1-2
+  sentences what the matter is and why it needs your pick, then one compact
+  line per letter (`**SA.** **(recommended)** what it means`, never
+  "JF / JG: topic"), recommended option first, plus a `Details:` link to
+  the thread that raised it when you're reading it somewhere else. Codes
+  like `S3` always come with a few words of explanation.
+- **Letters you can answer bare.** `choices.py add` hands out the letters.
+  Two open matters never share one, so replying "SA" is enough. Letters run
+  on through the day and start again from AA the next day once the old ones
+  are closed. A worker can reserve a block (e.g. Z) for itself.
+- **Open-choices registry.** `~/hq/choices.json` lists every matter still
+  waiting on you, with its context, options, the recommended one and a link
+  back. Answered or dropped matters move to a weekly archive
+  (`~/hq/choices-archive/choices-2026-W49.json`), so the live file stays
+  short; `choices.py history` reads it. Workers add and close rows with
+  `~/hq/choices.py` (stdlib only, locked atomic writes), and `/hq` shows
+  the open ones in one place.
 - **Answer last.** Agents run their end-of-turn steps (context check, report
   to HQ, registry) before writing the reply, so the full answer is the last
   thing in the turn and never folded away behind tool calls.
@@ -262,6 +268,15 @@ Turn it off by saying "stop caveman" or "normal mode", or remove the line.
   work in T3, but editors and scripts trim them silently.
 - T3 thread links can't point at a single message (tested on 0.1.13), so the
   registry stores the message id next to the thread link.
+- A one-line title like "Hero tagline:" didn't say what the matter was, and
+  every message numbered its questions 1, 2, 3 again, so "1" meant something
+  different in each thread. Matters now open with 1-2 sentences of context
+  and carry a dated number (`1205-3`) that never changes. Letters are handed
+  out by the helper and never shared by two open matters, so they can start
+  over each day without a bare "SA" becoming ambiguous.
+- The registry kept every answered question forever and grew past 100 rows.
+  Closed matters now move to weekly archive files; a per-day counter in the
+  live file keeps numbers unique.
 
 ## Credits
 
