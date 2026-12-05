@@ -55,6 +55,9 @@ tool. The rulebook names T3 tools; swap them for whatever your setup has.
   (stdlib, `fcntl` locking, so Unix-like systems). The `Details:` link it
   stores is whatever link your host uses for a session; keep a message id
   too if your host can't link to a single message.
+  Matter numbers (`MMDD-N`) use the server's local date unless you set
+  `choices.py config --timezone <IANA name>` (or `$HQ_TZ`); set it to the
+  user's zone if the server runs on UTC and the user doesn't.
 - **Answer last.** The end-of-turn order (tool calls first, reply text last)
   matters wherever the host folds text written before a tool call. Hosts
   that show everything can keep the rule; it costs nothing.
