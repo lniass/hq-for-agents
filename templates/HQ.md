@@ -99,8 +99,10 @@ URL in state.json (`boardUrl`). Write it with the `ArtifactData` tool:
   tool call) goes through `send_to_user`."
   The brief must also include the context rule from section 8: "At the end of
   every turn, run `python3 -I ~/hq/context_check.py <nonce>` with a fresh
-  literal nonce (e.g. `ctx-<item-id>-<date>-<turn>`, typed out, no `$(...)`).
-  If it prints `handoff_due: true`, hand off: launch a replacement thread with
+  literal nonce (e.g. `ctx-<item-id>-<date>-<turn>`, typed out, no `$(...)`;
+  Codex: `--agent codex --nonce <nonce>`), unless `~/hq/state.json`
+  `contextHooks` lists your agent (a Stop hook then checks for free). If it
+  prints `handoff_due: true`, or the hook tells you to hand off, hand off: launch a replacement thread with
   a self-contained brief (this brief's goal, decisions, gates and report-back
   rules, plus current state, PRs, open questions and worktrees), tell HQ the
   new thread id in your worker report, then settle your own thread."
@@ -241,19 +243,29 @@ index `MEMORY.md`) still apply on top.
 
 ## 8. Context handoff
 Long threads get slow and lose detail, so every HQ-managed thread (HQ and
-workers) checks its own context size every 10 user messages and hands off
-above 300k tokens. Both numbers live in state.json (`contextCheckEveryMessages`,
+workers) watches its own context size and hands off at 240k tokens, on any
+turn. A periodic check runs every 10 user messages, and every 5 once a check
+has seen 80% of the limit. Both numbers live in state.json (`contextCheckEveryMessages`,
 `contextHandoffTokens`) and may be retuned; read them there, not from here.
 When the user asks to change either one (directly or via `/hq`), HQ updates
 state.json, records the change in the board's `meta/hq` note, and confirms in
 one line. No other file changes.
-- **Check:** at the end of every turn, run
-  `python3 -I ~/hq/context_check.py <nonce>` with a fresh nonce typed
+- **Check, zero-token way (preferred):** a Stop hook runs
+  `~/hq/context_check.py --hook <agent>` when each turn ends. It costs no
+  model tokens: silent under the limit, and at or over it the agent tool
+  feeds the thread one message telling it to hand off now. Supported in
+  Claude Code and Codex CLI; install with `~/hq/install_hook.py --agent
+  <agent>` and list the agent in state.json `contextHooks` (e.g.
+  `["claude"]`). It only acts in HQ-managed threads.
+- **Check, fallback for any agent:** at the end of every turn, run
+  `python3 -I ~/hq/context_check.py <nonce>` (Claude Code) or
+  `... --agent codex --nonce <nonce>` (Codex) with a fresh nonce typed
   literally in the command (no `$(...)`: the transcript records the command as
-  typed, and the script finds the thread's own transcript by that text). It
-  prints `check_due` and `handoff_due`. It counts user messages (including
-  worker reports and sweep prompts) and reads the latest real context size
-  from the Claude Code transcript.
+  typed, and the script finds the thread's own transcript by that text). Any
+  other tool: `... --tokens <N> --session <id>`. It prints `handoff_due`
+  (true on any turn at or over the limit), `near`, `every` and `check_due`.
+  Skip this call when state.json `contextHooks` lists your agent: the hook
+  already checks.
   Run it before the reply text, never after: the end-of-turn tool calls
   (this check, the choices registry, the worker report, unsettle) all come
   first, and the full answer is the last text of the turn (section 1,

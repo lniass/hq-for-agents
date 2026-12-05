@@ -5,6 +5,7 @@
   "mode": "observe",
   "watchdogTaskId": null,
   "createdAt": null,
-  "contextHandoffTokens": 300000,
-  "contextCheckEveryMessages": 10
+  "contextHandoffTokens": 240000,
+  "contextCheckEveryMessages": 10,
+  "contextHooks": []
 }

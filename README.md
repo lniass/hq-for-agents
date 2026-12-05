@@ -89,6 +89,8 @@ rule on in its next follow-up.
 | [templates/HQ.md](templates/HQ.md) | The rulebook HQ follows: role, modes, board, workers, sweep and idle pause, gates, handoff, choice questions and the open-choices registry |
 | [templates/state.json](templates/state.json) | The registry: HQ thread id, board URL, watchdog id, mode, thresholds |
 | [templates/context_check.py](templates/context_check.py) | Checks a thread's context size and says when to hand off |
+| [templates/install_hook.py](templates/install_hook.py) | Optional: installs the zero-token Stop hook for Claude Code or Codex |
+| [tests/](tests/) | Tests for the context check and hook installer (stdlib `unittest`) |
 | [templates/board.html](templates/board.html) | The board page (four lanes, Needs you first) |
 | [templates/hq-skill.md](templates/hq-skill.md) | The `/hq` command |
 | [templates/choices.py](templates/choices.py) | Helper for the open-choices registry (`add`, `answer`, `drop`, `list`) |
@@ -134,7 +136,7 @@ rule on in its next follow-up.
 - **`/hq` from anywhere.** `/hq <instruction>` forwards to HQ. `/hq` alone
   shows what needs you.
 - **Context handoff.** Every thread checks its context size every 10 messages
-  and hands off to a fresh thread above 300k tokens. See below.
+  and hands off to a fresh thread at 240k tokens. See below.
 
 ## Context limits
 
@@ -147,15 +149,32 @@ off before that happens.
 | Setting | Default | What it means |
 |---|---|---|
 | `contextCheckEveryMessages` | `10` | How often a thread checks its size, counted in user messages |
-| `contextHandoffTokens` | `300000` | Above this many tokens, the thread hands off to a fresh one |
+| `contextHandoffTokens` | `240000` | At or above this many tokens, on any turn, the thread hands off to a fresh one |
+| `contextHooks` | `[]` | Agents with the zero-token Stop hook installed, e.g. `["claude"]`; their threads skip the end-of-turn tool call |
 
-**How it works.** At the end of every turn, a thread runs
-`templates/context_check.py` (installed as `~/hq/context_check.py`). When a
-check is due and the thread is over the limit, it writes a self-contained
-brief (goal, decisions, gates, current state, open questions), launches a
-fresh thread with it, and retires itself. HQ does the same for itself and
-records the new HQ thread in `~/hq/state.json`, so workers always report to
-the right place.
+**How it works.** `templates/context_check.py` (installed as
+`~/hq/context_check.py`) reads the thread's latest context size from the
+agent's own session log. It reports `handoff_due` on any turn at or over the
+limit; the periodic check runs every 10 messages, then every 5 once it has
+seen 80% of the limit. When a handoff is due, the thread writes a
+self-contained brief (goal, decisions, gates, current state, open
+questions), launches a fresh thread with it, and retires itself. HQ does the
+same for itself and records the new HQ thread in `~/hq/state.json`, so
+workers always report to the right place.
+
+Two ways to run the check:
+
+| Agent | Zero-token Stop hook | Fallback (end-of-turn tool call) |
+|---|---|---|
+| Claude Code | `python3 -I ~/hq/install_hook.py --agent claude` | `context_check.py <nonce>` |
+| Codex CLI | `install_hook.py --agent codex`, plus `[features] hooks = true` and approving it with `/hooks` | `context_check.py --agent codex --nonce <nonce>` |
+| Any other | none, unless your tool has a turn-end hook that can message the model | `context_check.py --tokens <N> --session <id>` |
+
+The hook is opt-in. It merges into your existing settings (backup kept,
+`--remove` undoes it), stays silent under the limit, acts only in HQ threads,
+and never blocks twice in a row. Add the agent to `contextHooks` in
+`~/hq/state.json` so threads skip the tool call. Tests:
+`python3 -m unittest discover -s tests`.
 
 **Changing it.** Ask HQ; see [Commands](#commands) for what to type. Lower the
 limit if threads feel slow before they hand off. Raise it if handoffs happen
@@ -210,6 +229,10 @@ Turn it off by saying "stop caveman" or "normal mode", or remove the line.
   sweep reads those threads instead.
 - Workers that end a turn "waiting for a background run" often stall. The
   sweep nudges them.
+- The context check once reported a handoff only on its every-10-messages
+  check, so a worker went from 210k to 333k tokens without being told. A
+  handoff is now due on any turn over the limit, and the check cadence halves
+  near it. A Stop hook does the check without spending model tokens.
 - Type the context-check nonce literally. `$(...)` isn't recorded as expanded
   in the transcript, so the script can't find its own thread.
 - Read the router's thread id from the registry every time. A worker once

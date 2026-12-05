@@ -1,0 +1,8 @@
+{"type":"user","message":{"role":"user","content":"Read ~/hq/HQ.md and start"}}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"ok"}],"usage":{"input_tokens":10,"cache_read_input_tokens":1000,"cache_creation_input_tokens":200,"output_tokens":50}}}
+{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":"x"}]}}
+{"type":"user","isMeta":true,"message":{"role":"user","content":"meta"}}
+{"type":"user","message":{"role":"user","content":[{"type":"text","text":"second message"}]}}
+{"type":"assistant","isSidechain":true,"message":{"role":"assistant","content":[],"usage":{"input_tokens":99999,"cache_read_input_tokens":0,"cache_creation_input_tokens":0}}}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","name":"Bash","input":{"command":"python3 -I ~/hq/context_check.py ctx-fixture-claude-0001"}}],"usage":{"input_tokens":5,"cache_read_input_tokens":2000,"cache_creation_input_tokens":300,"output_tokens":40}}}
+not json
