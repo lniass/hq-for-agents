@@ -20,11 +20,19 @@ Usage (stdlib only; run with `python3 -I`):
       a blank line, then the matter ready to paste (no Details line).
 
   choices.py answer <letter>                 e.g. answer SA
-  choices.py answer <number> <letter>        e.g. answer 1205-3 SA
+  choices.py answer <number> <letter>        e.g. answer 1205-3 SA, answer 5 SA
   choices.py answer <id-or-number> --picked <letter> [--note "<text>"]
       Marks a row answered and moves it to the archive. A bare letter finds
       the one open row offering it; open rows never share a letter, so a
       reply like "SA" is enough. Already archived: says when and how.
+      Anywhere a number is taken, a short number (`5`, `5.` or `5:`) means
+      the most recent matter whose running number is 5, open ones first
+      (see `resolve`).
+
+  choices.py resolve <short-or-full number>
+      Prints the full number of the matter a short reference like "5" means
+      (the newest open matter numbered MMDD-5; if none is open, the newest
+      closed one), then the matter itself with its status.
 
   choices.py drop <id-or-number> [--note "<text>"]
       Closes a row that no longer needs an answer (status `dropped`) and
@@ -34,20 +42,30 @@ Usage (stdlib only; run with `python3 -I`):
                   [--here <thread id or link> | --no-details] [--json]
       Prints the open matters (the live file only) as Markdown in the HQ.md section 9 format,
       ready to paste into chat:
-        **1205-3.** <context: what the matter is and why it needs a pick>\
-        **SA.** **(recommended)** meaning\
-        **SB.** meaning\
+        **1205-3.** <context: what the matter is and why it needs a pick>
+        - **SA.** **(recommended)** meaning
+        - **SB.** meaning
+
         Details: <thread link>
-      Every line of a matter except its last ends in a backslash (Markdown
-      hard line break); one blank line between matters. Rows print their
+      The options are a Markdown list, so they stay attached to the matter
+      and wrapped lines keep their indent. The Details line, when shown,
+      follows a blank line so it doesn't join the last option. One blank
+      line between matters. Rows print their
       stored number, never a list position. `--short` uses the short title
       instead of the context. The Details line is for readers in another
       thread: `--here` drops it for rows asked in that thread (pass your own
       thread id or link), `--no-details` drops it everywhere.
 
   choices.py edit <id-or-number> [--context "<1-3 sentences>"] [--title "<label>"]
-      Adds or fixes the context (or short title) of an open matter, e.g. one
-      raised before contexts existed. Number and letters never change.
+                  [--thread-link "<Markdown link>"] [--thread-id <id>]
+      Adds or fixes the context, short title or asking thread of an open
+      matter. Number and letters never change. A t3-thread link alone also
+      sets the thread id.
+
+  choices.py rehome --from <old thread id or link> --to <new thread id>
+                    --link "<new thread's Markdown link>"
+      After a thread hands off: points every open matter raised in the old
+      thread at the new one, so Details links reach the current owner.
 
   choices.py history [--week 2026-W49 | --all] [--item <item-id>]
                      [--number <MMDD-N>] [--short] [--json]
@@ -106,6 +124,7 @@ WEEK = re.compile(r"^\d{4}-W\d{2}$")
 LETTER = re.compile(r"^[A-Z]{1,3}$")
 EXPLICIT = re.compile(r"^\s*([A-Z]{1,3})\s*=(.*)$", re.S)
 NUMBER = re.compile(r"^\d{4}-\d+$")
+SHORT = re.compile(r"^(\d+)[.:]?$")
 VERSION = 2
 CODES = [a + b for a in string.ascii_uppercase for b in string.ascii_uppercase]
 MAX_CONTEXT_SENTENCES = 3
@@ -374,12 +393,38 @@ def check_context(text: str) -> str:
     return text
 
 
+def resolve_short(data: dict, n: str) -> dict | None:
+    """The matter a short reference like "5" means: the newest open matter
+    with running number n, else the newest closed one. None if none."""
+    def mine(r):
+        return (r.get("number") or "").split("-")[-1] == n
+    def newest(rows):
+        return max(rows, key=lambda r: (r.get("numberDay") or "", r.get("createdAt") or ""),
+                   default=None)
+    live = [r for r in data["choices"] if mine(r)]
+    hit = newest([r for r in live if r["status"] == "open"])
+    if hit:
+        return hit
+    return newest([r for r in archived_rows() + live if r["status"] != "open" and mine(r)])
+
+
+def by_number(key: str) -> bool:
+    return bool(NUMBER.match(key) or SHORT.match(key))
+
+
 def find(data: dict, key: str, letter: str | None = None) -> dict:
-    """Row by id, by matter number, or (key alone) by an open row's letter."""
+    """Row by id, by matter number (full `1205-3` or short `3`), or (key
+    alone) by an open row's letter."""
     rows = [r for r in data["choices"] if r["status"] == "open"]
     for row in rows:
         if row["id"] == key:
             return row
+    m = SHORT.match(key)
+    if m:
+        hit = resolve_short(data, str(int(m.group(1))))
+        if not hit:
+            die(f"no matter with running number {m.group(1)}")
+        key = hit["number"]
     if NUMBER.match(key):
         hits = [r for r in rows if r.get("number") == key]
         if hits:
@@ -495,8 +540,8 @@ def close(args, status: str) -> None:
             die(f"{row['number']} ({row['id']}) is already {row['status']}")
         picked = None
         if status == "answered":
-            by_key = row["id"] != args.key and row.get("number") != args.key
-            picked = (letter or args.picked or (args.key if by_key else "")).strip().upper()
+            by_letter = row["id"] != args.key and not by_number(args.key)
+            picked = (letter or args.picked or (args.key if by_letter else "")).strip().upper()
             letters = [o["letter"] for o in row["options"]]
             if picked not in letters:
                 die(f"{row['number']}: pick one of {', '.join(letters)}")
@@ -509,8 +554,8 @@ def close(args, status: str) -> None:
 
 
 def cmd_edit(args) -> None:
-    if args.context is None and args.title is None:
-        die("give --context and/or --title")
+    if all(v is None for v in (args.context, args.title, args.thread_link, args.thread_id)):
+        die("give --context, --title, --thread-link and/or --thread-id")
     with locked():
         data = load_for_write()
         row = find(data, args.key, letter="-")  # id or number only
@@ -518,9 +563,56 @@ def cmd_edit(args) -> None:
             row["context"] = check_context(args.context)
         if args.title is not None:
             row["title"] = args.title.strip() or None
+        if args.thread_link is not None:
+            set_thread(row, args.thread_link, args.thread_id)
+        elif args.thread_id is not None:
+            row["threadId"] = args.thread_id.strip() or None
         row["updatedAt"] = stamp(utcnow())
         save(data)
     print(render(row, details=False))
+
+
+def set_thread(row: dict, link: str, thread_id: str | None) -> None:
+    link = link.strip()
+    if not link:
+        die("--thread-link can't be empty")
+    tid = (thread_id or "").strip() or (thread_key(link) if "t3-thread://" in link else None)
+    row["threadLink"], row["threadId"] = link, tid
+
+
+def cmd_rehome(args) -> None:
+    old = thread_key(args.from_)
+    new = args.to.strip()
+    if not old or not new:
+        die("--from and --to are required")
+    with locked():
+        data = load_for_write()
+        moved = [r for r in data["choices"] if r["status"] == "open"
+                 and old in (r.get("threadId"), thread_key(r.get("threadLink")))]
+        for r in moved:
+            set_thread(r, args.link, new)
+            r["updatedAt"] = stamp(utcnow())
+        if moved:
+            save(data)
+    print(f"rehomed {len(moved)} open matters" +
+          (": " + ", ".join(r["number"] for r in moved) if moved else ""))
+
+
+def cmd_resolve(args) -> None:
+    data = load()
+    key = args.key.strip()
+    if SHORT.match(key):
+        row = resolve_short(data, str(int(SHORT.match(key).group(1))))
+    elif NUMBER.match(key):
+        rows = [r for r in archived_rows() + data["choices"] if r.get("number") == key]
+        row = (next((r for r in rows if r["status"] == "open"), None)
+               or max(rows, key=lambda r: r.get("numberDay") or "", default=None))
+    else:
+        die("give a matter number: 5, 5., 5: or 1205-5")
+    if not row:
+        die(f"no matter matches {key!r}")
+    print(row["number"] + "\n")
+    print(render(row, details=True))
 
 
 def cmd_reserve(args) -> None:
@@ -608,14 +700,14 @@ def render(row: dict, details: bool = True, short: bool = False) -> str:
     status = ""
     if row["status"] != "open":
         status = f" ({row['status']}" + (f": {row['picked']}" if row.get("picked") else "") + ")"
-    lines = [f"**{row['number']}.** {heading_text(row, short)}{status}\\"]
+    # A list may interrupt a paragraph, so the options attach to the matter
+    # line; the Details line needs a blank line or it joins the last option.
+    lines = [f"**{row['number']}.** {heading_text(row, short)}{status}"]
     for o in row["options"]:
         tag = " **(recommended)**" if o["letter"] == row["recommended"] else ""
-        lines.append(f"**{o['letter']}.**{tag} {o['meaning']}\\")
+        lines.append(f"- **{o['letter']}.**{tag} {o['meaning']}")
     if details:
-        lines.append(f"Details: {row['threadLink']}")
-    else:
-        lines[-1] = lines[-1][:-1]  # a trailing backslash on a paragraph's last line shows literally
+        lines += ["", f"Details: {row['threadLink']}"]
     return "\n".join(lines)
 
 
@@ -674,7 +766,7 @@ def main() -> None:
     a.set_defaults(func=cmd_add)
 
     an = sub.add_parser("answer", help="mark a matter answered")
-    an.add_argument("key", help="the picked letter, or a row id / matter number")
+    an.add_argument("key", help="the picked letter, or a row id / matter number (1205-3 or 3)")
     an.add_argument("letter", nargs="?", help="the picked letter, after an id or number")
     an.add_argument("--picked")
     an.add_argument("--note")
@@ -695,11 +787,23 @@ def main() -> None:
     where.add_argument("--no-details", action="store_true", help="omit every Details line")
     ls.set_defaults(func=cmd_list)
 
-    ed = sub.add_parser("edit", help="add or fix the context or title of an open matter")
+    ed = sub.add_parser("edit", help="fix the context, title or thread of an open matter")
     ed.add_argument("key", help="matter number or row id")
     ed.add_argument("--context")
     ed.add_argument("--title")
+    ed.add_argument("--thread-link", help="Markdown link to the thread that now owns the matter")
+    ed.add_argument("--thread-id")
     ed.set_defaults(func=cmd_edit)
+
+    rh = sub.add_parser("rehome", help="after a handoff, move open matters to the new thread")
+    rh.add_argument("--from", dest="from_", required=True, help="old thread id or link")
+    rh.add_argument("--to", required=True, help="new thread id")
+    rh.add_argument("--link", required=True, help="new thread's Markdown link")
+    rh.set_defaults(func=cmd_rehome)
+
+    rv = sub.add_parser("resolve", help="which matter a number like 5 or 1205-5 means")
+    rv.add_argument("key")
+    rv.set_defaults(func=cmd_resolve)
 
     hi = sub.add_parser("history", help="show closed matters from the weekly archive")
     weeks = hi.add_mutually_exclusive_group()

@@ -93,7 +93,7 @@ rule on in its next follow-up.
 | [tests/](tests/) | Tests for the context check, hook installer and choices registry (stdlib `unittest`) |
 | [templates/board.html](templates/board.html) | The board page (four lanes, Needs you first) |
 | [templates/hq-skill.md](templates/hq-skill.md) | The `/hq` command |
-| [templates/choices.py](templates/choices.py) | Helper for the open-choices registry (`add`, `answer`, `drop`, `list`, `history`, `reserve`, `migrate`) |
+| [templates/choices.py](templates/choices.py) | Helper for the open-choices registry (`add`, `answer`, `drop`, `list`, `resolve`, `edit`, `rehome`, `history`, `reserve`, `migrate`) |
 | [templates/choices.json](templates/choices.json) | The open-choices registry, empty to start |
 | [templates/skills/generate-secret/](templates/skills/generate-secret/) | Optional: create secrets without showing them in chat |
 | [templates/skills/caveman/](templates/skills/caveman/) | Optional: a terse chat style that saves output tokens |
@@ -120,15 +120,28 @@ rule on in its next follow-up.
 - **Tap-friendly choices.** Each matter you have to decide gets a dated
   number, `MMDD-N` (`1205-3` = the third matter raised on Dec 5, across all
   threads), and keeps it in every reminder. Its first line says in 1-2
-  sentences what the matter is and why it needs your pick, then one compact
-  line per letter (`**SA.** **(recommended)** what it means`, never
-  "JF / JG: topic"), recommended option first, plus a `Details:` link to
-  the thread that raised it when you're reading it somewhere else. Codes
+  sentences what the matter is and why it needs your pick, then the
+  options as a Markdown list under it (`- **SA.** **(recommended)** what it
+  means`, never "JF / JG: topic"), recommended option first, plus a
+  `Details:` link to the thread that raised it when you're reading it
+  somewhere else:
+
+  ```
+  **1207-5.** The hero tagline wraps to three lines on phones. Shrink it 15% before the launch post?
+  - **AN.** **(recommended)** shrink it: fits two lines, matches the desktop look.
+  - **AO.** leave it as is.
+
+  Details: [Homepage polish](t3-thread://v2/<environment-id>/<thread-id>)
+  ```
+  You can answer with the letter ("AN") or the running number ("5 AN" =
+  the newest matter numbered 5, open ones first). Codes
   like `S3` always come with a few words of explanation.
 - **Letters you can answer bare.** `choices.py add` hands out the letters.
   Two open matters never share one, so replying "SA" is enough. Letters run
   on through the day and start again from AA the next day once the old ones
-  are closed. A worker can reserve a block (e.g. Z) for itself.
+  are closed. A worker can reserve a block (e.g. Z) for itself. When a
+  thread hands off, `choices.py rehome` points its open matters at the new
+  thread so their links still work.
 - **Open-choices registry.** `~/hq/choices.json` lists every matter still
   waiting on you, with its context, options, the recommended one and a link
   back. Answered or dropped matters move to a weekly archive
@@ -274,6 +287,12 @@ Turn it off by saying "stop caveman" or "normal mode", or remove the line.
   and carry a dated number (`1205-3`) that never changes. Letters are handed
   out by the helper and never shared by two open matters, so they can start
   over each day without a bare "SA" becoming ambiguous.
+- Options on backslash-broken lines looked detached from their matter and
+  wrapped lines lost their indent. They are now a Markdown list under the
+  matter line.
+- After a handoff, `Details:` links still pointed at the retired thread.
+  `choices.py rehome` (and `edit --thread-link`) move open matters to the
+  new owner, and the handoff rule says to run it.
 - The registry kept every answered question forever and grew past 100 rows.
   Closed matters now move to weekly archive files; a per-day counter in the
   live file keeps numbers unique.

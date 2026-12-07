@@ -106,8 +106,11 @@ URL in state.json (`boardUrl`). Write it with the `ArtifactData` tool:
   `contextHooks` lists your agent (a Stop hook then checks for free). If it
   prints `handoff_due: true`, or the hook tells you to hand off, hand off: launch a replacement thread with
   a self-contained brief (this brief's goal, decisions, gates and report-back
-  rules, plus current state, PRs, open questions and worktrees), tell HQ the
-  new thread id in your worker report, then settle your own thread."
+  rules, plus current state, PRs, open questions and worktrees), move your
+  open matters to it (`python3 -I ~/hq/choices.py rehome --from <your
+  thread id> --to <new thread id> --link \"<new thread's Markdown
+  link>\"`), tell HQ the new thread id in your worker report, then settle
+  your own thread."
   Include the unsettle rule: "T3 settles a thread by itself at the end of a
   turn once the PRs linked to it are merged, and PRs you open are linked
   automatically. So in every turn that ends in `needs-user` or `blocked`, or
@@ -120,12 +123,15 @@ URL in state.json (`boardUrl`). Write it with the `ArtifactData` tool:
   starts with its number from `choices.py add` (`MMDD-N`, e.g. `1205-3`,
   the third matter raised on Dec 5) in bold, then 1-2 sentences (3 at most)
   saying what the matter is and why it needs a decision, for someone who
-  hasn't read this thread. Below it one line per letter (`**SA.**
-  **(recommended)** meaning`, then `**SB.** meaning`): exactly one option
-  marked (recommended), placed first, no blank line between options, a
-  blank line before the next matter. Every line of a matter except its last
-  ends in a backslash hard break. Add a last line `Details: <thread link>`
-  only for a matter first raised in another thread. Every time you mention
+  hasn't read this thread. Right under it, the options as a Markdown list,
+  one item per letter (`- **SA.** **(recommended)** meaning`, then `- **SB.**
+  meaning`): exactly one option marked (recommended), placed first, no
+  blank line between options, no trailing backslashes, a blank line before
+  the next matter. Add a blank line and `Details: <thread link>` only for a
+  matter first raised in another thread. When the user writes just a
+  running number (\"5.\", \"5: ...\", \"5 AN\"), it means the newest
+  matter with that number, open ones first: check with `choices.py resolve
+  5`. Every time you mention
   an open matter, use this format again with the same number; never bundle
   letters like `JF / JG: topic` and never renumber matters 1, 2, 3. Item
   codes (plan ids like S3, board ids, earlier letters) always come with a
@@ -294,6 +300,11 @@ one line. No other file changes.
 - **Worker handoff:** the worker does it itself (brief rule in section 4).
   When a worker report names a replacement thread, update the board item's
   `owner` and `ownerThreadId`. HQ never hands off a worker's thread for it.
+  The thread handing off also moves its open matters to the new thread, so
+  their `Details:` links reach the new owner: `python3 -I ~/hq/choices.py
+  rehome --from <old thread id> --to <new thread id> --link "<new thread's
+  Markdown link>"`. HQ runs it when a report names a replacement thread
+  and the old thread didn't (it's a no-op when nothing is left).
 
 ## 9. Choice questions to the user
 - A **matter** is one thing the user has to decide. Whenever HQ or any
@@ -304,6 +315,13 @@ one line. No other file changes.
   across every thread (`1205-3` = the third matter raised on Dec 5). It is
   never reused and the matter keeps it in every reminder, in every thread.
   Never number matters 1, 2, 3 by their position in a message or a list.
+- **Short references.** When the user writes just the running number, as in
+  "5.", "5: do X instead" or "5 AN", it means the MOST RECENT matter with
+  that running number (`1207-5` if that is the newest matter numbered 5),
+  open matters before closed ones. `python3 -I ~/hq/choices.py resolve 5`
+  prints which one; `answer 5 AN`, `drop 5` and `edit 5` resolve the same
+  way. Bare letters ("AN") work as before. If the short number points at a
+  closed matter while the user clearly means another one, ask.
 - **Context line.** The matter's first line is its number in bold, then 1-2
   sentences (3 only if really needed) saying what the matter is and why it
   needs a decision, written for someone who hasn't read the thread. Not a
@@ -317,40 +335,37 @@ one line. No other file changes.
   used earlier the same day are not handed out again that day. A worker
   that needs its own block keeps a prefix with `choices.py reserve Z --item
   <item-id>` (`unreserve Z` to release it); nobody else gets those letters.
-- **Display format.** The context line, then one line per letter: the letter
-  in bold followed by a period (`**SA.**`), then what it means; the first
-  option adds a bold `**(recommended)**` and its short reason. The options
-  of one matter are consecutive lines with no blank line between them. One
-  blank line between matters.
-- **Line breaks.** Every line of a matter except its last ends in a
-  backslash (a Markdown hard line break, so chat doesn't join the lines into
-  one paragraph). The last line gets no backslash: at the end of a paragraph
-  it shows as a literal `\`. Use the backslash, not two trailing spaces:
-  both render as line breaks in T3 chat (tested on 0.1.13), but trailing
-  spaces get trimmed by editors and scripts and the lines silently run
-  together. No backslashes inside code blocks.
+- **Display format.** The context line, then the options as a Markdown
+  list right under it (no blank line between them): one `- ` item per
+  letter, the letter in bold followed by a period (`- **SA.**`), then what
+  it means; the first option adds a bold `**(recommended)**` and its short
+  reason. The list keeps the options visibly attached to the matter and
+  indents wrapped lines. No trailing backslashes. One blank line between
+  matters.
 - **Details line, only when the reader is elsewhere.** End a matter with
-  `Details: <thread link>` only when it was first raised somewhere the
+  a blank line, then `Details: <thread link>` (without the blank line it
+  joins the last option) only when it was first raised somewhere the
   reader isn't looking: another thread, or HQ and `/hq` listing a worker's
   matter. A matter raised or repeated in the thread where it was first
   raised gets no Details line (a link back to the same thread is noise).
 - Example, as raised in its own worker thread (no Details line):
 
   ```
-  **1205-3.** The About page sentence names the company but not your role there. Which wording is safe whether you're an employee or the owner?\
-  **SA.** **(recommended)** says "at SimpleTechX Inc.": neutral, true either way.\
-  **SB.** says "founder of SimpleTechX Inc." instead.
+  **1205-3.** The About page sentence names the company but not your role there. Which wording is safe whether you're an employee or the owner?
+  - **SA.** **(recommended)** says "at SimpleTechX Inc.": neutral, true either way.
+  - **SB.** says "founder of SimpleTechX Inc." instead.
 
-  **1205-4.** The same facts could also show on the home page, which is busier. Add them there too, or keep home clean?\
-  **SC.** **(recommended)** hidden data only; the visible sentence goes on About.\
-  **SD.** also add a small visible line on home.
+  **1205-4.** The same facts could also show on the home page, which is busier. Add them there too, or keep home clean?
+  - **SC.** **(recommended)** hidden data only; the visible sentence goes on About.
+  - **SD.** also add a small visible line on home.
   ```
   The same matter relayed by HQ or `/hq`, days later:
 
   ```
-  **1205-3.** The About page sentence names the company but not your role there. Which wording is safe whether you're an employee or the owner?\
-  **SA.** **(recommended)** says "at SimpleTechX Inc.": neutral, true either way.\
-  **SB.** says "founder of SimpleTechX Inc." instead.\
+  **1205-3.** The About page sentence names the company but not your role there. Which wording is safe whether you're an employee or the owner?
+  - **SA.** **(recommended)** says "at SimpleTechX Inc.": neutral, true either way.
+  - **SB.** says "founder of SimpleTechX Inc." instead.
+
   Details: [Review LinkedIn–portfolio SEO advice](t3-thread://v2/<environment-id>/<thread-id>)
   ```
 - `python3 -I ~/hq/choices.py list` prints this format, ready to paste. In
@@ -401,6 +416,11 @@ one line. No other file changes.
     section's format (`--short` swaps the context for the short label);
   - context missing or unclear (e.g. a matter raised before contexts
     existed): `python3 -I ~/hq/choices.py edit 1205-3 --context "..."`;
+  - asking thread changed: `edit 1205-3 --thread-link "<Markdown link>"`
+    for one matter, or after a handoff `python3 -I ~/hq/choices.py rehome
+    --from <old thread id> --to <new thread id> --link "<new thread's
+    Markdown link>"` for every open matter of the old thread;
+  - which matter "5" means: `python3 -I ~/hq/choices.py resolve 5`;
   - closed matters: `python3 -I ~/hq/choices.py history [--week 2026-W49 |
     --all] [--item <id>] [--number <MMDD-N>]` (default: this week);
   - older registry (rows without numbers, closed rows in the live file):

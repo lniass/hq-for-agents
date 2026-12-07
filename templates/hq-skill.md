@@ -34,14 +34,16 @@ Then run `python3 -I ~/hq/choices.py list` (skip if the file is missing) and
 show the open matters under "Open choices", pasting the Markdown it prints
 as is (HQ.md section 9 format): each matter starts with its dated number in
 bold (`**1205-3.**`, never renumbered 1, 2, 3) and 1-2 sentences of context,
-then one `**SA.** meaning` line per letter with `**(recommended)**` on the
-first, no blank line between options, every line but the last ending in a
-backslash hard break, then `Details: <thread link>` to the thread that
-raised it, and a blank line between matters. Pass `--here <this thread's
-id>` so matters raised in this same thread drop their Details line. Never
-bundle letters (`JF / JG: topic`) and never show an item code without a few
-words of what it is. If there are more than 8 open matters, show 8 and say
-how many more. The user can answer with the bare letter ("SA").
+then the options as a Markdown list right under it (`- **SA.**
+**(recommended)** meaning`, then `- **SB.** meaning`, no trailing
+backslashes), then a blank line and `Details: <thread link>` to the thread
+that raised it, and a blank line between matters. Pass `--here <this
+thread's id>` so matters raised in this same thread drop their Details
+line. Never bundle letters (`JF / JG: topic`) and never show an item code
+without a few words of what it is. If there are more than 8 open matters,
+show 8 and say how many more. The user can answer with the bare letter
+("SA") or the running number ("5 SA" means the newest matter numbered 5,
+open ones first; `choices.py resolve 5` shows which).
 
 ## Reply order
 Any tool calls (`t3_thread_send`, reads) come first; the reply text is the last

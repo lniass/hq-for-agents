@@ -127,19 +127,21 @@ class ChoicesTest(unittest.TestCase):
         self.add(context="Hero text is too big on phones. Shrink it before launch?")
         out = self.run_cli("list").stdout.strip()
         self.assertEqual(out, "\n".join([
-            "**1205-1.** Hero text is too big on phones. Shrink it before launch?\\",
-            "**AA.** **(recommended)** option 0\\",
-            "**AB.** option 1\\",
+            "**1205-1.** Hero text is too big on phones. Shrink it before launch?",
+            "- **AA.** **(recommended)** option 0",
+            "- **AB.** option 1",
+            "",
             f"Details: {LINK}",
         ]))
         here = self.run_cli("list", "--here", "thread-a").stdout.strip()
-        self.assertTrue(here.endswith("**AB.** option 1"))
+        self.assertTrue(here.endswith("- **AB.** option 1"))
+        self.assertNotIn("\\", out)
 
     def test_add_prints_pasteable_block(self):
         res = self.run_cli("add", "--item", "x", "--context", "Pick.", "--thread-link", LINK,
                            "--option", "a", "--option", "b")
         self.assertEqual(res.stdout.split("\n\n", 1)[1].strip(),
-                         "**1205-1.** Pick.\\\n**AA.** **(recommended)** a\\\n**AB.** b")
+                         "**1205-1.** Pick.\n- **AA.** **(recommended)** a\n- **AB.** b")
 
     def test_legacy_rows_get_dated_numbers(self):
         legacy = {"version": 1, "choices": [
@@ -155,7 +157,7 @@ class ChoicesTest(unittest.TestCase):
         path = self.home / "choices.json"
         path.write_text(json.dumps(legacy))
         out = self.run_cli("list").stdout
-        self.assertIn("**1203-2.** Old title: Ship it?\\", out)
+        self.assertIn("**1203-2.** Old title: Ship it?\n- **KA.**", out)
         self.assertEqual(json.loads(path.read_text())["version"], 1)  # list does not write
         res = self.run_cli("migrate")
         self.assertIn("moved 1 closed rows", res.stdout)
@@ -208,9 +210,56 @@ class ChoicesTest(unittest.TestCase):
     def test_edit_context_keeps_number(self):
         _, number, _ = self.add(context="Old.")
         out = self.run_cli("edit", number, "--context", "New context here.").stdout
-        self.assertTrue(out.startswith(f"**{number}.** New context here.\\"))
+        self.assertTrue(out.startswith(f"**{number}.** New context here.\n- **AA.**"))
         self.run_cli("edit", number, "--context", "A. B. C. D.", ok=False)
         self.run_cli("edit", "AA", "--context", "x.", ok=False)  # letters are not keys here
+
+    def test_short_number_means_newest_open_matter(self):
+        self.add(context="Dec five, first.")          # 1205-1, AA AB
+        self.add(context="Dec five, second.")         # 1205-2, AC AD
+        self.now = "2026-12-06T10:00:00Z"
+        self.add(context="Dec six, first.")           # 1206-1, AE AF (AA-AD still open)
+        self.assertTrue(self.run_cli("resolve", "1").stdout.startswith("1206-1\n"))
+        self.assertTrue(self.run_cli("resolve", "2.").stdout.startswith("1205-2\n"))
+        self.run_cli("answer", "1", "AE")             # closes 1206-1
+        # Newest open matter numbered 1 is now 1205-1.
+        self.assertTrue(self.run_cli("resolve", "1:").stdout.startswith("1205-1\n"))
+        self.run_cli("answer", "1", "AB")
+        # None open: the newest closed one, with its status.
+        out = self.run_cli("resolve", "1").stdout
+        self.assertTrue(out.startswith("1206-1\n"))
+        self.assertIn("(answered: AE)", out)
+        res = self.run_cli("answer", "1", "AE", ok=False)
+        self.assertIn("already closed", res.stderr)
+        self.run_cli("drop", "2")
+        self.run_cli("resolve", "9", ok=False)
+
+    def test_short_number_without_letter_needs_pick(self):
+        self.add()
+        res = self.run_cli("answer", "1", ok=False)
+        self.assertIn("pick one of AA, AB", res.stderr)
+
+    def test_edit_thread_link(self):
+        _, number, _ = self.add()
+        new = "[New owner](t3-thread://v2/env/thread-b)"
+        self.run_cli("edit", number, "--thread-link", new)
+        row = self.data()["choices"][0]
+        self.assertEqual((row["threadLink"], row["threadId"]), (new, "thread-b"))
+        self.assertIn(f"Details: {new}", self.run_cli("list").stdout)
+
+    def test_rehome_moves_open_matters_only(self):
+        self.add()                                            # thread-a, stays open
+        self.add()                                            # thread-a, answered below
+        self.add(link="[Other](t3-thread://v2/env/thread-c)")
+        self.run_cli("answer", "AC")
+        new = "[New owner](t3-thread://v2/env/thread-b)"
+        out = self.run_cli("rehome", "--from", "thread-a", "--to", "thread-b", "--link", new).stdout
+        self.assertIn("rehomed 1 open matters: 1205-1", out)
+        rows = {r["number"]: r for r in self.data()["choices"]}
+        self.assertEqual(rows["1205-1"]["threadLink"], new)
+        self.assertEqual(rows["1205-1"]["threadId"], "thread-b")
+        self.assertIn("thread-c", rows["1205-3"]["threadLink"])
+        self.assertEqual(self.archive()[0]["threadLink"], LINK)
 
     def test_history(self):
         self.add(context="First matter.")
