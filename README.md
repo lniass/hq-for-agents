@@ -113,8 +113,14 @@ rule on in its next follow-up.
   when idle. It finds stalled workers, checks PRs, and updates the board. After
   2 idle sweeps in a row it pauses itself, and the next message of any kind
   (from you, via `/hq`, or a worker report) wakes it up again.
-- **Observe and auto modes.** Observe proposes and waits for a yes. Auto
-  launches up to 3 workers from Ready on its own.
+- **Observe, semi-auto and auto modes.** Observe proposes and waits for a
+  yes. Semi-auto starts low-risk workers on its own (things you asked for
+  directly, investigations, docs, fixes in repos already in use; up to 2)
+  and asks for the rest. Auto launches up to 3 workers from Ready on its own.
+- **Fewer questions.** Agents ask only for gated, outward-facing, money,
+  taste or truly ambiguous decisions, decide the rest and report them in
+  one `Decided:` line, raise at most 2 new matters per message, and keep a
+  standing-decisions table so you never answer the same question twice.
 - **Gates.** Deploys, migrations, production settings, SSH, deletes and
   spending always wait for you, in every mode.
 - **Tap-friendly choices.** Each matter you have to decide gets a dated
