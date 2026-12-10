@@ -152,7 +152,13 @@ URL in state.json (`boardUrl`). Write it with the `ArtifactData` tool:
   an open matter, use this format again with the same number; never bundle
   letters like `JF / JG: topic` and never renumber matters 1, 2, 3. Item
   codes (plan ids like S3, board ids, earlier letters) always come with a
-  few words of explanation."
+  few words of explanation. Anything that waits on the user (approve again,
+  allow a blocked action, run a command) is a matter too, never a bare
+  instruction; a pick you could not carry out gets a new matter that
+  restates the pick and offers retry / run it yourself / drop (HQ.md
+  section 9). Before ending a turn that leaves anything open, print the
+  item's open matters with `choices.py list --item <item-id> --here <this
+  thread>` and paste them in full."
   Include the registry line: "Record every matter in the open-choices
   registry before you write the reply, since the number and letters come
   from it: `python3 -I ~/hq/choices.py add --item <item-id> --context
@@ -352,9 +358,25 @@ decisions only). The user vetoes by naming the item.
 below) only when it is blocking the current work or the user asks for the
 list (`/hq`, `choices.py list`). Sweeps never offer choices.
 
-- A **matter** is one thing the user has to decide. Whenever HQ or any
-  worker offers lettered options, exactly ONE option per matter is marked
-  "(recommended)", placed first, with a short reason (format below).
+- A **matter** is one thing the user has to decide, or has to do or say
+  before work can go on. Whenever HQ or any worker offers lettered options,
+  exactly ONE option per matter is marked "(recommended)", placed first,
+  with a short reason (format below).
+- **Everything that waits on the user is a matter.** When a turn ends with
+  work waiting on the user (approve again, allow a blocked action, run a
+  command, check something), it is a matter in full format, never a bare
+  instruction like "say 'do EY'". Exceptions: a live permission prompt the
+  user answers in place, and secrets (they go through `request_secret`,
+  section 10, never a chat answer).
+- **A pick that can't be carried out** (permission block, error, facts
+  changed) gets a NEW matter from `choices.py add` (new number; the
+  answered one stays archived). Its context names the original matter by
+  number and restates the pick with its meaning ("1209-45, you picked EY:
+  set the new home and Contact titles"), then says what happened. Options:
+  retry (say what the user will see, e.g. a permission prompt to allow),
+  the user runs it themselves (give the exact command or click path), or
+  drop it. If a retry is blocked again, raise it once more with "run it
+  yourself" as the recommended option.
 - **Matter number.** Every matter gets a number `MMDD-N` from `choices.py
   add`: the date it was first raised plus a running count for that day
   across every thread (`1205-3` = the third matter raised on Dec 5). It is
@@ -432,6 +454,8 @@ list (`/hq`, `choices.py list`). Sweeps never offer choices.
 - **Item codes** (plan ids like `S3`, `U15`, board ids, earlier letters)
   always come with a few words of explanation (section 1). A matter number
   in running text gets a few words too: "1205-3 (About page wording)".
+  Refer to a closed matter by its number, not its letter: letters are
+  handed out again on later days.
 - **Open-choices registry.** `~/hq/choices.json` holds one row per OPEN
   matter. Answering or dropping a matter moves its row to a weekly archive,
   `~/hq/choices-archive/choices-<ISO week>.json` (the week it was closed,
@@ -478,7 +502,8 @@ list (`/hq`, `choices.py list`). Sweeps never offer choices.
 - Each message with choices still ends with the usual
   "HQ: <item-id> needs-user: ..." line (workers) or the decision on the board
   (HQ). That line may name letters without meanings only because the options
-  are spelled out above it in the same message.
+  are spelled out above it in the same message, and only letters of open
+  matters.
 
 ## 9a. Standing decisions
 Read before raising a matter. A row means "don't ask, do this" (or "always
