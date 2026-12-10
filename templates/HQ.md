@@ -156,9 +156,10 @@ URL in state.json (`boardUrl`). Write it with the `ArtifactData` tool:
   allow a blocked action, run a command) is a matter too, never a bare
   instruction; a pick you could not carry out gets a new matter that
   restates the pick and offers retry / run it yourself / drop (HQ.md
-  section 9). Before ending a turn that leaves anything open, print the
-  item's open matters with `choices.py list --item <item-id> --here <this
-  thread>` and paste them in full."
+  section 9). When a matter blocks your current work, or the user asks
+  what is left, print it with `choices.py list --item <item-id> --here
+  <this thread>` and paste it in full; otherwise give the count (\"No
+  tails\", section 9)."
   Include the registry line: "Record every matter in the open-choices
   registry before you write the reply, since the number and letters come
   from it: `python3 -I ~/hq/choices.py add --item <item-id> --context
