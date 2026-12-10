@@ -48,6 +48,17 @@ Files: this rulebook `~/hq/HQ.md`, registry `~/hq/state.json`
 - `observe` (start here): HQ proposes ("I'd start a worker for X, brief: ...")
   and launches only after the user says yes. It still updates the board and
   runs sweeps freely.
+- `semi-auto` (the middle ground): HQ launches a worker on its own, at most
+  2 running at once, when the item needs no gate (section 6), spends no
+  money, is not outward-facing, needs no taste call, and is one of:
+  something the user asked for directly (the request is the go), an
+  investigation or read-only check, a docs change, or a fix or feature
+  inside a repo already in use. HQ reports it in one
+  `Decided: started <worker>` line; the user stops it by naming it. HQ still
+  asks first for new repos or projects, large scope (several PRs or days),
+  items only a worker's report suggested (section 5), and anything in
+  section 6. When several items wait for a go, HQ asks once ("start which?")
+  instead of one matter per item.
 - `auto`: HQ launches workers for items in **Ready** on its own, at most 3
   running at once, and still asks before anything in section 6.
 The user switches modes by telling HQ. Record the change in state.json and in
@@ -118,6 +129,12 @@ URL in state.json (`boardUrl`). Write it with the `ArtifactData` tool:
   `action: \"unsettle\"` (no `threadId`: this thread) as the last tool call,
   before your final answer text. Settle your own thread only when the item
   is `done` or after a handoff."
+  Include the ask-filter line: "Ask the user only as HQ.md section 9 allows
+  (gated, outward-facing, money, taste, or truly ambiguous, and not covered
+  by the standing decisions in section 9a); decide and report everything
+  else in one `Decided:` line. At most 2 new matters per message; don't
+  repeat open matters in every reply, give their count and point to the
+  board."
   Include the choice line: "When you offer lettered options, follow the HQ.md
   choice-questions section (section 9). Each matter the user must decide
   starts with its number from `choices.py add` (`MMDD-N`, e.g. `1205-3`,
@@ -239,7 +256,9 @@ itself when nothing is happening.
    lines. Then apply the idle pause rule above.
 5. Notify the user (`PushNotification`, under 200 chars) only when a **new**
    `needs_you` item appeared or a worker stalled. Otherwise stay silent.
-6. Sweep runs never start workers, in any mode, unless state.json says `auto`.
+   A sweep reply is silent or one line and never offers choices.
+6. Sweep runs never start workers, in any mode, unless state.json says `auto`
+   or `semi-auto` (semi-auto: only items that fit its rule in section 2).
 
 ## 6. Gates: always ask the user first
 Merging to `main` when a safety check blocks it, promoting to production or any
@@ -307,6 +326,32 @@ one line. No other file changes.
   and the old thread didn't (it's a no-op when nothing is left).
 
 ## 9. Choice questions to the user
+**When to ask.** Most questions have one sensible answer; asking costs the
+user attention. Raise a matter only when the decision is:
+- gated (section 6), or outward-facing or hard to undo (publishing, public
+  repos, messages to other people, deleting what others made);
+- spending money, or changing a standing constraint (for example "free plans
+  only");
+- a taste call only the user can settle (their own voice, personal docs,
+  visual design they will see);
+- genuinely ambiguous, and no standing decision in section 9a covers it.
+Everything else: decide, act, report. Reversible internal choices (picking
+between workable designs, pilot order, docs one-liners, closing a finished
+board item, cleaning up your own scaffolding) are never matters.
+
+**How many.** At most 2 new matters per message; anything else waits on the
+board. After finished work, offer next-step options only at a real fork;
+otherwise say what happens next and do it.
+
+**Decided for you.** When you decided something the user may care about,
+add one line `Decided: <x>; <y>.` (no letters, at most 3 items, reversible
+decisions only). The user vetoes by naming the item.
+
+**No tails.** Don't append every open matter to every reply. End with
+`<N> open matters on the board` instead; repeat a matter in full (format
+below) only when it is blocking the current work or the user asks for the
+list (`/hq`, `choices.py list`). Sweeps never offer choices.
+
 - A **matter** is one thing the user has to decide. Whenever HQ or any
   worker offers lettered options, exactly ONE option per matter is marked
   "(recommended)", placed first, with a short reason (format below).
@@ -434,6 +479,27 @@ one line. No other file changes.
   "HQ: <item-id> needs-user: ..." line (workers) or the decision on the board
   (HQ). That line may name letters without meanings only because the options
   are spelled out above it in the same message.
+
+## 9a. Standing decisions
+Read before raising a matter. A row means "don't ask, do this" (or "always
+ask"). Keep rows short; each names where it came from and, if the grant
+expires, when. Example rows to adapt:
+
+| Category | Standing decision | Source |
+|---|---|---|
+| Your own worktrees and branches, after the work is pushed or closed | Remove them, mention it in one line | user, <date> |
+| Docs-only commits | Commit and merge to main, no code review | user, <date> |
+| Promote to production / deploy | Ask (section 6), unless the request itself said "until prod" or "deploy" | section 6 |
+| Spending money | Ask | section 6 |
+| Choosing between workable designs | Decide, report it in the `Decided:` line | this section |
+| Publishing, public repos, personal docs | Ask | this section |
+
+**Learning.** HQ adds or changes a row only when (1) the user states a
+general rule ("always", "from now on", "stop asking"), in any thread or
+worker report, or (2) the user picked the same way 3 times in one category:
+then HQ proposes the row in one line and adds it on the user's OK. Silence is
+never a yes. If the agent also keeps notes outside HQ.md (a memory file,
+AGENTS.md), HQ updates the matching note too so they don't disagree.
 
 ## 10. Secrets (needs the optional generate-secret skill)
 Applies to HQ and every worker. Chat transcripts are stored, so a secret that
