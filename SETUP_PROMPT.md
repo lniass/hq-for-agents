@@ -82,7 +82,7 @@ Use `t3_thread_launch` with the title `*HQ: <short summary of what it routes>`,
 >    (`t3_thread_list` shows `currentThreadId`).
 > 2. Create the watchdog: call `mcp__t3-code__schedule_task` (load it with
 >    ToolSearch first) with title "HQ watchdog", schedule
->    `{type: "interval", everyMs: 14400000}`, `bindToCurrentThread: true`, and
+>    `{type: "interval", everyMs: 1800000}`, `bindToCurrentThread: true`, and
 >    prompt "HQ sweep: follow section 5 of ~/hq/HQ.md." Record the returned
 >    scheduledTaskId as `watchdogTaskId` in state.json.
 > 3. Run one sweep now, following section 5. Threads that already own open

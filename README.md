@@ -32,7 +32,7 @@ them, scheduled tasks and a shared store.
                   |  reads stalled threads
    +==============================+
    |  watchdog sweep              |
-   |  every 30 min / every 4 h    |
+   |  30 min active / 7 d idle    |
    +==============================+
                   |
                   v
@@ -86,7 +86,7 @@ rule on in its next follow-up.
 | File | What it is |
 |---|---|
 | [SETUP_PROMPT.md](SETUP_PROMPT.md) | The prompt you paste into your agent |
-| [templates/HQ.md](templates/HQ.md) | The rulebook HQ follows: role, modes, board, workers, sweep and idle pause, gates, handoff, choice questions and the open-choices registry |
+| [templates/HQ.md](templates/HQ.md) | The rulebook HQ follows: role, modes, board, workers, sweep and idle backoff, gates, handoff, choice questions and the open-choices registry |
 | [templates/state.json](templates/state.json) | The registry: HQ thread id, board URL, watchdog id, mode, thresholds |
 | [templates/context_check.py](templates/context_check.py) | Checks a thread's context size and says when to hand off |
 | [templates/install_hook.py](templates/install_hook.py) | Optional: installs the zero-token Stop hook for Claude Code or Codex |
@@ -109,10 +109,11 @@ rule on in its next follow-up.
 - **Worker briefs.** Each worker gets a self-contained brief and ends every
   turn with `HQ: <item-id> <done|blocked|needs-user>: <one sentence>`, then
   sends that line to HQ as a `Worker report`.
-- **Watchdog sweep.** Every 30 minutes while a worker is running, every 4 hours
-  when idle. It finds stalled workers, checks PRs, and updates the board. After
-  2 idle sweeps in a row it pauses itself, and the next message of any kind
-  (from you, via `/hq`, or a worker report) wakes it up again.
+- **Watchdog sweep.** Every 30 minutes while a worker is running, awaiting a
+  follow-up, or right after activity; backs off to every 7 days when a sweep
+  finds no change and no worker is running. Any new message, `/hq`, worker
+  launch, worker report, or detected change wakes it back to 30 minutes. It
+  finds stalled workers, checks PRs, and updates the board.
 - **Observe, semi-auto and auto modes.** Observe proposes and waits for a
   yes. Semi-auto starts low-risk workers on its own (things you asked for
   directly, investigations, docs, fixes in repos already in use; up to 2)
@@ -262,7 +263,8 @@ Turn it off by saying "stop caveman" or "normal mode", or remove the line.
   in the transcript, so the script can't find its own thread.
 - Read the router's thread id from the registry every time. A worker once
   reported to a retired router after a handoff.
-- Idle sweeps still cost context, so the cadence slows when nothing is expected.
+- Idle sweeps still cost context, so the cadence backs off to 7 days when
+  nothing is running or changing, and wakes back to 30 minutes on new activity.
 - T3 settles a thread by itself at the end of a turn once its linked PRs are
   merged, and PRs opened from a thread link automatically. A worker that
   merged into main and then asked the user something vanished from the active
