@@ -113,7 +113,9 @@ rule on in its next follow-up.
   follow-up, or right after activity; backs off to every 7 days when a sweep
   finds no change and no worker is running. Any new message, `/hq`, worker
   launch, worker report, or detected change wakes it back to 30 minutes. It
-  finds stalled workers, checks PRs, and updates the board.
+  finds stalled workers, checks PRs, and updates the board. If the board is
+  unavailable, it checks activity independently and reports that board
+  reconciliation is pending.
 - **Observe, semi-auto and auto modes.** Observe proposes and waits for a
   yes. Semi-auto starts low-risk workers on its own (things you asked for
   directly, investigations, docs, fixes in repos already in use; up to 2)
