@@ -227,6 +227,16 @@ when their linked PRs merge, even with questions pending.
   `meta/hq.idleSweeps`, keep `meta/hq.lastSweep` updated, and set
   `meta/hq.watchdog` to `"idle_7d"`. Never drop to 7 days while any worker is
   `running` or awaiting a follow-up.
+- **Board unavailable:** keep the scheduler independent of board
+  reconciliation. Use the previous watchdog turn as the checkpoint and
+  check worker runs, queued requests, HQ follow-ups, and any known pending
+  PRs or decisions for activity. Back off to 7 days only when those checks
+  succeed, find no activity, and confirm that no worker is active or
+  awaiting a follow-up. If a required check fails or the checkpoint is
+  unavailable, retry at 30 minutes. Ignore the scheduled sweep prompt and
+  repeated board-access failures when counting activity. Defer board
+  writes, report that board reconciliation is pending, and retry it on
+  the next sweep. New activity still wakes the watchdog at 30 minutes.
 - **Wake up:** any new activity (worker launch, follow-up, user message,
   `/hq`, worker report, or a 7-day sweep finding a change) immediately switches
   cadence back to 30 min (`everyMs: 1800000`, `enabled: true`), resets
@@ -238,6 +248,9 @@ when their linked PRs merge, even with questions pending.
   nothing changes.
 
 **Sweep** (run by the watchdog at the cadence above; also run it when asked):
+If the board is unavailable, use the fallback above to check activity and
+choose the next interval.
+
 1. Filter in code first: `t3_thread_list` (all projects). Only look at worker
    threads (the board's `ownerThreadId`s, or threads it names as owners) that
    changed since `lastSweep`, plus any `running` for over 3 hours without an
