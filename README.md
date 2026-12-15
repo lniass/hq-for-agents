@@ -109,13 +109,11 @@ rule on in its next follow-up.
 - **Worker briefs.** Each worker gets a self-contained brief and ends every
   turn with `HQ: <item-id> <done|blocked|needs-user>: <one sentence>`, then
   sends that line to HQ as a `Worker report`.
-- **Watchdog sweep.** Every 30 minutes while a worker is running, awaiting a
-  follow-up, or right after activity; backs off to every 7 days when a sweep
-  finds no change and no worker is running. Any new message, `/hq`, worker
-  launch, worker report, or detected change wakes it back to 30 minutes. It
-  finds stalled workers, checks PRs, and updates the board. If the board is
-  unavailable, it checks activity independently and reports that board
-  reconciliation is pending.
+- **Watchdog sweep.** Every 30 minutes during work and right after activity.
+  The first sweep with no newly observed activity and no running or queued
+  worker or pending follow-up backs off to 7 days. New activity wakes it
+  back to 30 minutes. During a board outage, HQ checks activity and its
+  intervening turns independently and reports pending board reconciliation.
 - **Observe, semi-auto and auto modes.** Observe proposes and waits for a
   yes. Semi-auto starts low-risk workers on its own (things you asked for
   directly, investigations, docs, fixes in repos already in use; up to 2)
@@ -265,8 +263,9 @@ Turn it off by saying "stop caveman" or "normal mode", or remove the line.
   in the transcript, so the script can't find its own thread.
 - Read the router's thread id from the registry every time. A worker once
   reported to a retired router after a handoff.
-- Idle sweeps still cost context, so the cadence backs off to 7 days when
-  nothing is running or changing, and wakes back to 30 minutes on new activity.
+- A completion or PR update HQ already handled belongs to the activity that
+  woke the watchdog. It can reconcile the board for that event and back off
+  to 7 days in the same sweep.
 - T3 settles a thread by itself at the end of a turn once its linked PRs are
   merged, and PRs opened from a thread link automatically. A worker that
   merged into main and then asked the user something vanished from the active

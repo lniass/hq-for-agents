@@ -217,26 +217,28 @@ when their linked PRs merge, even with questions pending.
   arrives, the watchdog runs one check 30 minutes later. Some worker threads
   can't send reports to HQ (a thread in approval-required mode can't message an
   auto-mode thread), so the 30-minute sweep is how HQ hears from them.
-- **Idle backoff (7 days, `everyMs: 604800000`):** idle sweeps still cost HQ
-  context, so when a sweep detects **no change** (no board row change except
-  `meta/hq.lastSweep` / `meta/hq.idleSweeps`, no worker activity, no PR state
-  change, no new `needs_you`) AND **no worker is running** (in
-  `t3_thread_list` or awaiting a follow-up), increase cadence to 7 days:
+- **Idle backoff (7 days, `everyMs: 604800000`):** switch on the first sweep
+  with no newly observed worker, PR, or decision activity and no worker
+  running, queued, or awaiting an HQ follow-up. Check HQ's intervening turns
+  to identify completions and PR updates it already handled. Those events
+  belong to the activity that woke the watchdog, even if they happened
+  after `lastSweep` or still need to be written to the board. Reconcile the
+  board when available and set the interval to 7 days in that same sweep:
   `schedule_task` with `scheduledTaskId` = `watchdogTaskId`, `enabled: true`,
   `schedule: {type: "interval", everyMs: 604800000}`. Increment
   `meta/hq.idleSweeps`, keep `meta/hq.lastSweep` updated, and set
-  `meta/hq.watchdog` to `"idle_7d"`. Never drop to 7 days while any worker is
-  `running` or awaiting a follow-up.
+  `meta/hq.watchdog` to `"idle_7d"`. Keep the 30-minute cadence for new
+  activity, running or queued work, and pending follow-ups.
 - **Board unavailable:** keep the scheduler independent of board
   reconciliation. Use the previous watchdog turn as the checkpoint and
   check worker runs, queued requests, HQ follow-ups, and any known pending
-  PRs or decisions for activity. Back off to 7 days only when those checks
-  succeed, find no activity, and confirm that no worker is active or
-  awaiting a follow-up. If a required check fails or the checkpoint is
-  unavailable, retry at 30 minutes. Ignore the scheduled sweep prompt and
-  repeated board-access failures when counting activity. Defer board
-  writes, report that board reconciliation is pending, and retry it on
-  the next sweep. New activity still wakes the watchdog at 30 minutes.
+  PRs or decisions for activity. Check HQ's intervening turns, then apply
+  the same first-idle-sweep rule to the remaining activity. If a required
+  check fails or the checkpoint is unavailable, retry at 30 minutes.
+  Ignore the scheduled sweep prompt and repeated board-access failures
+  when counting activity. Defer board writes, report that board
+  reconciliation is pending, and retry it on the next sweep. New activity
+  still wakes the watchdog at 30 minutes.
 - **Wake up:** any new activity (worker launch, follow-up, user message,
   `/hq`, worker report, or a 7-day sweep finding a change) immediately switches
   cadence back to 30 min (`everyMs: 1800000`, `enabled: true`), resets
@@ -272,9 +274,9 @@ choose the next interval.
    Mark it (`answer <letter>` with the user's actual pick, or `drop <number>`);
    never guess a pick.
 4. Write one board batch, plus `meta/hq.lastSweep` and `meta/hq.idleSweeps`.
-   When nothing changed, write only those (plus `meta/hq.watchdog` if backing
-   off) and keep the reply to a few lines. Then apply the idle backoff rule
-   above.
+   Include `meta/hq.watchdog` if the cadence changes. Apply the idle backoff
+   rule above in the same sweep, including when the batch reconciles stale
+   rows for events HQ already handled.
 5. Notify the user (`PushNotification`, under 200 chars) only when a **new**
    `needs_you` item appeared or a worker stalled. Otherwise stay silent.
    A sweep reply is silent or one line and never offers choices.
