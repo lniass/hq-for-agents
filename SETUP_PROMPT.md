@@ -80,14 +80,20 @@ Use `t3_thread_launch` with the title `*HQ: <short summary of what it routes>`,
 > Setup tasks for this first turn:
 > 1. Read ~/hq/state.json. Add your own thread id and link if they are missing
 >    (`t3_thread_list` shows `currentThreadId`).
-> 2. Create the watchdog: call `mcp__t3-code__schedule_task` (load it with
->    ToolSearch first) with title "HQ watchdog", schedule
->    `{type: "interval", everyMs: 1800000}`, `bindToCurrentThread: true`, and
->    prompt "HQ sweep: follow section 5 of ~/hq/HQ.md." Record the returned
->    scheduledTaskId as `watchdogTaskId` in state.json.
-> 3. Run one sweep now, following section 5. Threads that already own open
->    work count as existing workers for it. Don't start new workers.
-> 4. Reply in under 100 words: what's waiting on me, and which Ready item a
+> 2. Run the initial sweep now, following section 5. Threads that already
+>    own open work count as existing workers. Leave new worker launches
+>    for later turns. At the end of the successful sweep, create the
+>    watchdog if `watchdogTaskId` is empty. Load `schedule_task` with
+>    `ToolSearch` if needed. Call it with title "HQ watchdog",
+>    `bindToCurrentThread: true`, `enabled: true`, prompt
+>    "HQ sweep: follow section 5 of ~/hq/HQ.md.", and schedule
+>    `{type: "once", runAt: "<absolute future UTC ISO timestamp>"}`.
+>    Compute `runAt` as the current UTC time plus 30 minutes or seven days
+>    under section 5, formatted with a trailing `Z`. Record the returned
+>    `scheduledTaskId` as `watchdogTaskId` in state.json. If the id is
+>    already set, update it as section 5 describes. Each successful sweep
+>    schedules a fresh `runAt` on that same task.
+> 3. Reply in under 100 words: what's waiting on me, and which Ready item a
 >    worker should take first.
 
 Wait for HQ's first turn to finish (`t3_thread_wait`). Then check that

@@ -109,11 +109,12 @@ rule on in its next follow-up.
 - **Worker briefs.** Each worker gets a self-contained brief and ends every
   turn with `HQ: <item-id> <done|blocked|needs-user>: <one sentence>`, then
   sends that line to HQ as a `Worker report`.
-- **Watchdog sweep.** Every 30 minutes during work and right after activity.
-  The first sweep with no newly observed activity and no running or queued
-  worker or pending follow-up backs off to 7 days. New activity wakes it
-  back to 30 minutes. During a board outage, HQ checks activity and its
-  intervening turns independently and reports pending board reconciliation.
+- **Watchdog sweep.** Each successful sweep schedules one check in 30
+  minutes while work is active, or in seven days on the first idle sweep.
+  New activity moves a pending check back to 30 minutes. During a board
+  outage, HQ checks activity and intervening turns independently and reports
+  pending board reconciliation. After a quota interruption, auto-resume
+  finishes the sweep before it schedules the next check.
 - **Observe, semi-auto and auto modes.** Observe proposes and waits for a
   yes. Semi-auto starts low-risk workers on its own (things you asked for
   directly, investigations, docs, fixes in repos already in use; up to 2)
