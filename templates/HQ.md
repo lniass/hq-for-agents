@@ -206,52 +206,64 @@ If the report is `needs-user` or `blocked`, check the item's `ownerThreadId`
 open question stays in the user's active list. T3 settles threads by itself
 when their linked PRs merge, even with questions pending.
 
-**Sweep cadence:** the watchdog switches dynamically between 30 minutes
-(`everyMs: 1800000`) and 7 days (`everyMs: 604800000`).
-- **Active / grace cadence (30 min, `everyMs: 1800000`):** set whenever a
-  worker is running, HQ just sent a worker a follow-up, a user message / `/hq`
-  / worker report arrived, or a sweep detected a change (`schedule_task` with
-  `scheduledTaskId` = `watchdogTaskId`, `enabled: true`,
-  `schedule: {type: "interval", everyMs: 1800000}`, `meta/hq.watchdog` =
-  `"running"`, `meta/hq.idleSweeps` = `0`). After work finishes or a message
-  arrives, the watchdog runs one check 30 minutes later. Some worker threads
-  can't send reports to HQ (a thread in approval-required mode can't message an
-  auto-mode thread), so the 30-minute sweep is how HQ hears from them.
-- **Idle backoff (7 days, `everyMs: 604800000`):** switch on the first sweep
-  with no newly observed worker, PR, or decision activity and no worker
-  running, queued, or awaiting an HQ follow-up. Check HQ's intervening turns
-  to identify completions and PR updates it already handled. Those events
-  belong to the activity that woke the watchdog, even if they happened
-  after `lastSweep` or still need to be written to the board. Reconcile the
-  board when available and set the interval to 7 days in that same sweep:
-  `schedule_task` with `scheduledTaskId` = `watchdogTaskId`, `enabled: true`,
-  `schedule: {type: "interval", everyMs: 604800000}`. Increment
-  `meta/hq.idleSweeps`, keep `meta/hq.lastSweep` updated, and set
-  `meta/hq.watchdog` to `"idle_7d"`. Keep the 30-minute cadence for new
-  activity, running or queued work, and pending follow-ups.
-- **Board unavailable:** keep the scheduler independent of board
-  reconciliation. Use the previous watchdog turn as the checkpoint and
-  check worker runs, queued requests, HQ follow-ups, and any known pending
-  PRs or decisions for activity. Check HQ's intervening turns, then apply
-  the same first-idle-sweep rule to the remaining activity. If a required
-  check fails or the checkpoint is unavailable, retry at 30 minutes.
-  Ignore the scheduled sweep prompt and repeated board-access failures
-  when counting activity. Defer board writes, report that board
-  reconciliation is pending, and retry it on the next sweep. New activity
-  still wakes the watchdog at 30 minutes.
-- **Wake up:** any new activity (worker launch, follow-up, user message,
-  `/hq`, worker report, or a 7-day sweep finding a change) immediately switches
-  cadence back to 30 min (`everyMs: 1800000`, `enabled: true`), resets
-  `meta/hq.idleSweeps` to `0`, and sets `meta/hq.watchdog` to `"running"`.
-- **Handoff:** a new HQ rebinding the watchdog (`bindToCurrentThread: true` on
-  `watchdogTaskId`) uses `1800000` (30 min, `enabled: true`, `meta/hq.watchdog`
-  = `"running"`, `meta/hq.idleSweeps` = `0`) if a worker is running or just
-  handed off, and lets the next idle 30-min sweep back off to 7 days if
-  nothing changes.
+**One-time watchdog checks.** Each successful sweep schedules the next
+check for 30 minutes or seven days from the end of that sweep. Call
+`schedule_task` with `scheduledTaskId` set to the registered
+`watchdogTaskId`, `enabled: true`, and
+`schedule: {type: "once", runAt: "<absolute future UTC ISO timestamp>"}`.
+Compute `runAt` from the current time plus the chosen delay and use an ISO
+8601 UTC timestamp ending in `Z`. Set a fresh `runAt` after every successful
+sweep, even when the chosen delay is the same.
 
-**Sweep** (run by the watchdog at the cadence above; also run it when asked):
+- **Initial setup:** at the end of the first successful sweep, create the
+  task with title "HQ watchdog", prompt "HQ sweep: follow section 5 of
+  ~/hq/HQ.md.", `bindToCurrentThread: true`, `enabled: true` and the same
+  one-time schedule shape. Omit `scheduledTaskId` on creation and record the
+  returned `scheduledTaskId` as `watchdogTaskId`.
+- **Quota interruption:** an interrupted sweep leaves recovery to
+  auto-resume. Treat "Continue where you left off" as a continuation of
+  that sweep. Finish the remaining work and rearm at the end of the
+  successful sweep, once. If it already rearmed, keep the pending check.
+  Keep scheduling out of the sweep prompt and resume steps. Auto-resume
+  handles quota recovery without a scheduled retry. Use the registered
+  watchdog as the only timer.
+- **Active or newly observed work (30 minutes):** use this delay when a
+  worker is running or queued, an HQ follow-up is pending, or the sweep
+  finds new worker, PR or decision activity. Set `meta/hq.watchdog` to
+  `"running"` and reset `meta/hq.idleSweeps` to `0` when the board is
+  available. A 30-minute check also catches work from threads that cannot
+  send reports to HQ.
+- **First idle sweep (seven days):** use this delay on the first sweep with
+  no newly observed worker, PR or decision activity and no running or
+  queued worker or pending HQ follow-up. Check HQ's intervening turns.
+  Completions and PR updates HQ already handled belong to the activity
+  that woke the watchdog, even if they happened since `lastSweep` or still
+  need a board write. Reconcile those rows and apply the backoff in the
+  same sweep. When the board is available, increment `meta/hq.idleSweeps`
+  and set `meta/hq.watchdog` to `"idle_7d"`.
+- **Board unavailable:** use the previous watchdog turn as the checkpoint.
+  Check worker runs, queued requests, HQ follow-ups and known pending PRs
+  or decisions, and read HQ's intervening turns to identify already-handled
+  events. Apply the same first-idle rule. If a required activity check fails
+  or the checkpoint is unavailable, use 30 minutes when the fallback completes.
+  A scheduled prompt or another board-access failure alone adds no activity.
+  Defer board writes, report pending board reconciliation, and retry the
+  board on the next sweep.
+- **Wake on real activity:** a worker launch, follow-up, user message,
+  `/hq`, worker report or other new work moves a still-pending check to
+  30 minutes from now using the same task id and one-time schedule shape.
+  Reset the available board counters to the active values above. If a
+  sweep is running or awaiting auto-resume, let it finish and choose the
+  next delay at its successful end.
+- **Handoff:** rebind the existing `watchdogTaskId` to the new HQ thread with
+  `bindToCurrentThread: true`. Preserve a pending check when idle. If work
+  is active or was just handed off, move a pending check to 30 minutes
+  using the same one-time update. For an unfinished sweep, rebind and
+  finish it before arming its successor.
+
+**Sweep** (run by the one-time watchdog check or when asked):
 If the board is unavailable, use the fallback above to check activity and
-choose the next interval.
+choose the next delay.
 
 1. Filter in code first: `t3_thread_list` (all projects). Only look at worker
    threads (the board's `ownerThreadId`s, or threads it names as owners) that
@@ -274,14 +286,17 @@ choose the next interval.
    Mark it (`answer <letter>` with the user's actual pick, or `drop <number>`);
    never guess a pick.
 4. Write one board batch, plus `meta/hq.lastSweep` and `meta/hq.idleSweeps`.
-   Include `meta/hq.watchdog` if the cadence changes. Apply the idle backoff
-   rule above in the same sweep, including when the batch reconciles stale
-   rows for events HQ already handled.
+   Include `meta/hq.watchdog` if its state changes. Use the same idle
+   rule when the batch reconciles stale rows for events HQ already handled.
 5. Notify the user (`PushNotification`, under 200 chars) only when a **new**
    `needs_you` item appeared or a worker stalled. Otherwise stay silent.
    A sweep reply is silent or one line and never offers choices.
 6. Sweep runs never start workers, in any mode, unless state.json says `auto`
    or `semi-auto` (semi-auto: only items that fit its rule in section 2).
+7. At the end of the successful sweep, schedule the next one-time check
+   with the chosen delay. Create the task only during initial setup if the
+   registry has no `watchdogTaskId`. After auto-resume, finish the interrupted
+   sweep before reaching this step.
 
 ## 6. Gates: always ask the user first
 Merging to `main` when a safety check blocks it, promoting to production or any
