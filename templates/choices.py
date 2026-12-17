@@ -38,7 +38,7 @@ Usage (stdlib only; run with `python3 -I`):
       Closes a row that no longer needs an answer (status `dropped`) and
       moves it to the archive.
 
-  choices.py list [--item <item-id>] [--number <MMDD-N>] [--short]
+  choices.py list [--item <item-id>] [--number <MMDD-N>[,<MMDD-N>...]]... [--short]
                   [--here <thread id or link> | --no-details] [--json]
       Prints the open matters (the live file only) as Markdown in the HQ.md section 9 format,
       ready to paste into chat:
@@ -55,6 +55,10 @@ Usage (stdlib only; run with `python3 -I`):
       instead of the context. The Details line is for readers in another
       thread: `--here` drops it for rows asked in that thread (pass your own
       thread id or link), `--no-details` drops it everywhere.
+      `--number` prints just those matters in full, in the order given: repeat
+      it or give a comma list (`--number 1205-3,1205-5`) to print every open
+      matter a reply names in one call. A number that isn't open gets a note
+      on stderr; stdout stays pasteable.
 
   choices.py edit <id-or-number> [--context "<1-3 sentences>"] [--title "<label>"]
                   [--thread-link "<Markdown link>"] [--thread-id <id>]
@@ -68,7 +72,7 @@ Usage (stdlib only; run with `python3 -I`):
       thread at the new one, so Details links reach the current owner.
 
   choices.py history [--week 2026-W49 | --all] [--item <item-id>]
-                     [--number <MMDD-N>] [--short] [--json]
+                     [--number <MMDD-N>[,<MMDD-N>...]]... [--short] [--json]
       Prints closed matters from the archive (default: this week's file),
       same format plus their status and pick.
 
@@ -711,11 +715,27 @@ def render(row: dict, details: bool = True, short: bool = False) -> str:
     return "\n".join(lines)
 
 
-def show(rows: list[dict], args, empty: str) -> None:
+def requested_numbers(values: list[str] | None) -> list[str]:
+    """`--number` values in the order given, each possibly a comma list,
+    without repeats."""
+    numbers: list[str] = []
+    for value in values or []:
+        for n in value.split(","):
+            n = n.strip()
+            if n and n not in numbers:
+                numbers.append(n)
+    return numbers
+
+
+def show(rows: list[dict], args, empty: str, scope: str) -> None:
     if args.item:
         rows = [r for r in rows if r["itemId"] == args.item]
-    if args.number:
-        rows = [r for r in rows if r.get("number") == args.number]
+    numbers = requested_numbers(args.number)
+    if numbers:
+        for n in numbers:
+            if not any(r.get("number") == n for r in rows):
+                print(f"choices.py: {n} is not among the {scope}", file=sys.stderr)
+        rows = [r for n in numbers for r in rows if r.get("number") == n]
     if args.json:
         print(json.dumps(rows, indent=2, ensure_ascii=False))
         return
@@ -731,7 +751,7 @@ def show(rows: list[dict], args, empty: str) -> None:
 
 def cmd_list(args) -> None:
     rows = [r for r in load()["choices"] if r["status"] == "open"]
-    show(rows, args, "No open choices.")
+    show(rows, args, "No open choices.", "open matters")
 
 
 def cmd_history(args) -> None:
@@ -744,7 +764,8 @@ def cmd_history(args) -> None:
     rows += [r for r in data["choices"] if r["status"] != "open"
              and (week is None or iso_week(data, parse_stamp(r.get("updatedAt")) or utcnow()) == week)]
     rows.sort(key=lambda r: r.get("updatedAt") or "")
-    show(rows, args, f"No closed choices{' in ' + week if week else ''}.")
+    where = f" in {week}" if week else ""
+    show(rows, args, f"No closed choices{where}.", f"closed matters{where}")
 
 
 def main() -> None:
@@ -779,7 +800,9 @@ def main() -> None:
 
     ls = sub.add_parser("list", help="show matters")
     ls.add_argument("--item")
-    ls.add_argument("--number", help="one matter, e.g. 1205-3")
+    ls.add_argument("--number", action="append",
+                    help="matters to print in full, in this order: repeat it or give a comma list, "
+                         "e.g. 1205-3,1205-5")
     ls.add_argument("--short", action="store_true", help="short title instead of the context")
     ls.add_argument("--json", action="store_true")
     where = ls.add_mutually_exclusive_group()
@@ -810,7 +833,8 @@ def main() -> None:
     weeks.add_argument("--week", help="ISO week, e.g. 2026-W49 (default: this week)")
     weeks.add_argument("--all", action="store_true", help="every archived week")
     hi.add_argument("--item")
-    hi.add_argument("--number")
+    hi.add_argument("--number", action="append",
+                    help="matters to show, in this order: repeat it or give a comma list")
     hi.add_argument("--short", action="store_true")
     hi.add_argument("--json", action="store_true")
     hi.set_defaults(func=cmd_history)
