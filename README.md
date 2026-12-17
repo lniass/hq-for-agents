@@ -293,7 +293,9 @@ Turn it off by saying "stop caveman" or "normal mode", or remove the line.
 - The unsettle rule also woke threads the user had settled on purpose while
   they waited on picks. HQ now lists those in state.json `keepSettled`
   (thread id to reason) and skips them when it unsettles. It relays the
-  user's picks to them instead, and a message wakes a settled thread.
+  user's picks to them instead, and a message wakes a settled thread. The
+  worker there is told so in its brief or follow-up, and settles its thread
+  again at the end of every turn.
 
 - An agent wrote a full answer with options, then ran its end-of-turn tool
   calls. T3 folded the answer and the user saw only the last line. The reply

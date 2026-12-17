@@ -129,7 +129,10 @@ URL in state.json (`boardUrl`). Write it with the `ArtifactData` tool:
   that leaves any question for the user, call `t3_thread_organize` with
   `action: \"unsettle\"` (no `threadId`: this thread) as the last tool call,
   before your final answer text. Settle your own thread only when the item
-  is `done` or after a handoff."
+  is `done` or after a handoff. Exception: if HQ says the user keeps this
+  thread settled (state.json `keepSettled` lists it), settle it again at
+  the end of every turn instead; HQ relays the user's picks to you."
+  For a thread in `keepSettled`, the brief or follow-up says so.
   Include the ask-filter line: "Ask the user only as HQ.md section 9 allows
   (gated, outward-facing, money, taste, or truly ambiguous, and not covered
   by the standing decisions in section 9a); decide and report everything
