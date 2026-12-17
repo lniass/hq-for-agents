@@ -172,7 +172,12 @@ URL in state.json (`boardUrl`). Write it with the `ArtifactData` tool:
   It prints the number, the letters and the matter ready to paste. Don't
   pick letters yourself<letter-reservation>. When the user picks, run
   `python3 -I ~/hq/choices.py answer <letter>`; when a matter no longer
-  applies, `drop <number>`. Never edit choices.json by hand."
+  applies, `drop <number>`. Never edit choices.json by hand. If a
+  `choices.py` call is blocked or fails, retry it, or raise the matter at
+  the start of your next turn; never fall back to a plain yes/no question
+  or to options without a number. In auto mode, when an action needs the
+  user's approval, the numbered matter itself is the approval question:
+  no separate bare \"should I ...?\"."
   Replace `<letter-reservation>` with nothing, or, for a worker that needs
   its own letter block, run `choices.py reserve <prefix> --item <item-id>`
   first and write "; your letters come from the <prefix> block reserved
@@ -337,7 +342,8 @@ one line. No other file changes.
   feeds the thread one message telling it to hand off now. Supported in
   Claude Code and Codex CLI; install with `~/hq/install_hook.py --agent
   <agent>` and list the agent in state.json `contextHooks` (e.g.
-  `["claude"]`). It only acts in HQ-managed threads.
+  `["claude"]`). It only acts in HQ-managed threads. The same hook also
+  runs the reply check (section 9).
 - **Check, fallback for any agent:** at the end of every turn, run
   `python3 -I ~/hq/context_check.py <nonce>` (Claude Code) or
   `... --agent codex --nonce <nonce>` (Codex) with a fresh nonce typed
@@ -410,6 +416,28 @@ list (`/hq`, `choices.py list`). Sweeps never offer choices.
   instruction like "say 'do EY'". Exceptions: a live permission prompt the
   user answers in place, and secrets (they go through `request_secret`,
   section 10, never a chat answer).
+- **Approvals are matters.** In auto mode, or wherever an action needs the
+  user's OK (a gate, a blocked action), the numbered matter itself is the
+  approval question: its context line names the action and its target in
+  plain words ("Merge PR 18 into main on your public repo?"), and no
+  separate bare "should I ...?" sits next to it. When the agent host wants
+  approval questions in a paragraph of their own, the matter is that
+  paragraph.
+- **A registry call that fails.** If a `choices.py` call is blocked (a
+  permission check, a sandbox) or errors, retry it. If it still can't run,
+  say so in one line and raise the matter at the start of the next turn.
+  Never drop to a plain yes/no question or to options without a number:
+  the user can't answer those by number or letter, and the registry never
+  hears of them.
+- **Reply check.** Where the Stop hook is installed (section 8), it also
+  reads each turn's final reply and sends the turn back once, with a short
+  fix-it note, when the reply ends in a question to the user or offers
+  lettered options outside a numbered matter, or names an open matter
+  without printing it in full. Code blocks and quotes don't count. Fix the
+  reply and write it again as the last text of the turn; if it was right
+  as written, end the turn. state.json `"replyCheck": false` turns it off;
+  agents without the hook can run `python3 -I ~/hq/reply_check.py
+  <reply file>` themselves.
 - **A pick that can't be carried out** (permission block, error, facts
   changed) gets a NEW matter from `choices.py add` (new number; the
   answered one stays archived). Its context names the original matter by
