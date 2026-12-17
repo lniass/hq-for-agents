@@ -59,7 +59,8 @@ tool. The rulebook names T3 tools; swap them for whatever your setup has.
   Section 10 of `templates/HQ.md` and the secrets line in the worker brief only
   apply when this skill is installed; drop both otherwise.
 - **The open-choices registry.** `templates/choices.py` is plain Python
-  (stdlib, `fcntl` locking, so Unix-like systems). The `Details:` link it
+  (stdlib; it locks with `fcntl` on Unix-like systems and `msvcrt` on
+  Windows). The `Details:` link it
   stores is whatever link your host uses for a session; keep a message id
   too if your host can't link to a single message.
   Matter numbers (`MMDD-N`) use the server's local date unless you set

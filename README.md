@@ -53,6 +53,14 @@ them, scheduled tasks and a shared store.
 
 Using another tool? Start with [docs/adapting.md](docs/adapting.md).
 
+**On Windows.** HQ's commands call `python3`. If `python3` opens the
+Microsoft Store instead of running Python, add a forwarder on your `PATH`:
+`python3.cmd` containing `@python %*`, and for Git Bash a `python3` shell
+script (`#!/bin/sh`, then `exec python "$@"`). (A python.org install provides
+`python` and `py` but not `python3`.) Windows PowerShell 5.1 passes `~` to
+programs unchanged, so write `$HOME/hq/...` there instead of `~/hq/...`. Bash
+expands `~` as usual, and the installed Stop hooks use a full path.
+
 ## Commands
 
 Type these in any thread. More commands will be added here as HQ grows.

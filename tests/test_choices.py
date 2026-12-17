@@ -163,7 +163,8 @@ class ChoicesTest(unittest.TestCase):
         self.assertIn("moved 1 closed rows", res.stdout)
         backups = list(self.home.glob("choices.json.bak-*"))
         self.assertEqual(len(backups), 1)
-        self.assertEqual(backups[0].stat().st_mode & 0o777, 0o600)
+        if os.name != "nt":  # Windows has no Unix mode bits
+            self.assertEqual(backups[0].stat().st_mode & 0o777, 0o600)
         live = self.data()
         self.assertEqual([r["id"] for r in live["choices"]], ["old-KA"])
         self.assertEqual(live["choices"][0]["number"], "1203-2")
@@ -196,7 +197,8 @@ class ChoicesTest(unittest.TestCase):
         arch = json.loads(path.read_text())
         self.assertEqual(arch["week"], "2026-W49")
         self.assertEqual((arch["choices"][0]["number"], arch["choices"][0]["picked"]), (number, "AB"))
-        self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+        if os.name != "nt":
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
         self.assertNotIn(number, self.run_cli("list").stdout)
 
     def test_archived_letter_or_number_gets_clear_message(self):

@@ -34,6 +34,10 @@ MARK = "context_check.py --hook"
 
 
 def command(agent: str) -> str:
+    if os.name == "nt":  # C:/ path runs from bash, cmd and PowerShell; UTF-8 I/O, not the ANSI code page
+        script = (HQ_HOME / "context_check.py").as_posix()
+        script = f'"{script}"' if " " in script else script
+        return f"python3 -I -X utf8 {script} --hook {agent}"
     return f"python3 -I {HQ_HOME / 'context_check.py'} --hook {agent}"
 
 
@@ -50,7 +54,7 @@ def main() -> int:
 
     target = TARGETS[args.agent]
     try:
-        data = json.loads(target.read_text()) if target.exists() else {}
+        data = json.loads(target.read_text(encoding="utf-8")) if target.exists() else {}
     except ValueError as exc:
         print(f"install_hook: {target} is not valid JSON ({exc}); fix it first", file=sys.stderr)
         return 1
@@ -89,7 +93,7 @@ def main() -> int:
     if target.exists():
         shutil.copy2(target, target.with_name(target.name + ".bak-hq"))
     fd, tmp = tempfile.mkstemp(dir=target.parent, prefix=f".{target.name}.")
-    with os.fdopen(fd, "w") as fh:
+    with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
         fh.write(text)
     if target.exists():
         os.chmod(tmp, target.stat().st_mode & 0o777)
