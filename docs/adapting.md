@@ -55,7 +55,11 @@ tool. The rulebook names T3 tools; swap them for whatever your setup has.
   Both hooks read `transcript_path` and `stop_hook_active` from stdin and
   answer `{"decision": "block", "reason": ...}` to make the thread hand off.
   To add an agent, write a reader that returns (user messages, context
-  tokens) from its session log and register it in `READERS`. The nonce
+  tokens) from its session log and register it in `READERS`. The same hook
+  runs the reply check (`templates/reply_check.py`), which needs the turn's
+  final reply: Codex passes it as `last_assistant_message`, Claude Code's
+  is the transcript text after the turn's last tool call. A new agent adds
+  a reader to `LAST_REPLY` there, or just sends `last_assistant_message`. The nonce
   trick (find "my" log by a unique string in my own command) works anywhere
   the command is logged as typed. Codex compresses rollouts older than 7
   days to `.jsonl.zst`; the reader only looks at live `.jsonl` files.

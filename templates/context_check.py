@@ -41,7 +41,11 @@ same block decision): stays silent (exit 0,
 no output) under the threshold and in threads that aren't HQ-managed (the
 transcript never mentions HQ.md or context_check.py). At or over the
 threshold it prints {"decision": "block", "reason": ...}, which makes the
-thread take one more step: the hand off per HQ.md section 8. It never blocks
+thread take one more step: the hand off per HQ.md section 8. The same hook
+then runs the reply check (reply_check.py next to this file, if installed;
+HQ.md section 9): a final reply that asks the user something outside a
+numbered matter, or names an open matter without printing it, is sent back
+once with a fix-it note. Both reasons go out in one block. It never blocks
 twice in a row (`stop_hook_active`), so it can't loop. Errors are swallowed:
 a broken hook must never break a turn.
 
@@ -55,6 +59,7 @@ Environment overrides (`python3 -I` ignores PYTHON* variables, not these):
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import os
 import sys
@@ -227,6 +232,21 @@ def evaluate(session: str, user_messages: int, tokens: int, agent: str) -> dict:
 
 # ---------- entry points ----------
 
+def reply_fix(agent: str, data: dict, path: Path, user_messages: int) -> str | None:
+    """The reply check's fix-it note (reply_check.py beside this file), or None.
+    `python3 -I` keeps this folder off sys.path, so load the file by path."""
+    try:
+        source = Path(__file__).resolve().with_name("reply_check.py")
+        if not source.is_file():
+            return None
+        spec = importlib.util.spec_from_file_location("hq_reply_check", source)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module.check_turn(agent, data, path, user_messages, CHECKS)
+    except Exception:  # the reply check must never break the context check
+        return None
+
+
 def hook(agent: str) -> int:
     try:
         data = json.loads(sys.stdin.read() or "{}")
@@ -242,13 +262,20 @@ def hook(agent: str) -> int:
             (CHECKS / "hook-last.json").write_text(json.dumps({**result, "at": int(time.time())}))
         except OSError:
             pass
-        if result["handoff_due"] and not data.get("stop_hook_active"):
-            print(json.dumps({"decision": "block", "reason": (
+        if data.get("stop_hook_active"):
+            return 0  # this stop already follows a send-back: never loop
+        reasons = []
+        if result["handoff_due"]:
+            reasons.append(
                 f"HQ context check: this thread is at {tokens} tokens, at or over the "
                 f"{result['threshold']} handoff limit. Hand off now per ~/hq/HQ.md section 8 "
                 "(worker: launch a replacement thread with a self-contained brief, tell HQ "
-                "the new thread id in your worker report, then settle this thread)."
-            )}))
+                "the new thread id in your worker report, then settle this thread).")
+        fix = reply_fix(agent, data, path, user_messages)
+        if fix:
+            reasons.append(fix)
+        if reasons:
+            print(json.dumps({"decision": "block", "reason": "\n\n".join(reasons)}))
     except Exception:  # a broken hook must never break a turn
         return 0
     return 0

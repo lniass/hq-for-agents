@@ -11,6 +11,7 @@
   "contextHandoffTokens": 240000,
   "contextCheckEveryMessages": 10,
   "contextHooks": [],
+  "replyCheck": true,
   "chatStyle": null,
   "keepSettled": {}
 }

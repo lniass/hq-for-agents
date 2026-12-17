@@ -89,8 +89,9 @@ rule on in its next follow-up.
 | [templates/HQ.md](templates/HQ.md) | The rulebook HQ follows: role, modes, board, workers, sweep and idle backoff, gates, handoff, choice questions and the open-choices registry |
 | [templates/state.json](templates/state.json) | The registry: HQ thread id, board URL, watchdog id, mode, thresholds, plus the optional chat style (`chatStyle`) and threads the user keeps settled (`keepSettled`) |
 | [templates/context_check.py](templates/context_check.py) | Checks a thread's context size and says when to hand off |
+| [templates/reply_check.py](templates/reply_check.py) | Run by the same Stop hook: sends a reply back once when it asks the user something outside a numbered matter, or names an open matter without printing it |
 | [templates/install_hook.py](templates/install_hook.py) | Optional: installs the zero-token Stop hook for Claude Code or Codex |
-| [tests/](tests/) | Tests for the context check, hook installer and choices registry (stdlib `unittest`) |
+| [tests/](tests/) | Tests for the context check, reply check, hook installer, choices registry and the docs' `choices.py` commands (stdlib `unittest`) |
 | [templates/board.html](templates/board.html) | The board page (four lanes, Needs you first) |
 | [templates/hq-skill.md](templates/hq-skill.md) | The `/hq` command |
 | [templates/choices.py](templates/choices.py) | Helper for the open-choices registry (`add`, `answer`, `drop`, `list`, `resolve`, `edit`, `rehome`, `history`, `reserve`, `migrate`) |
@@ -178,6 +179,7 @@ off before that happens.
 | `contextCheckEveryMessages` | `10` | How often a thread checks its size, counted in user messages |
 | `contextHandoffTokens` | `240000` | At or above this many tokens, on any turn, the thread hands off to a fresh one |
 | `contextHooks` | `[]` | Agents with the zero-token Stop hook installed, e.g. `["claude"]`; their threads skip the end-of-turn tool call |
+| `replyCheck` | `true` | Whether the Stop hook also runs the reply check (below); `false` turns it off |
 
 **How it works.** `templates/context_check.py` (installed as
 `~/hq/context_check.py`) reads the thread's latest context size from the
@@ -202,6 +204,19 @@ The hook is opt-in. It merges into your existing settings (backup kept,
 and never blocks twice in a row. Add the agent to `contextHooks` in
 `~/hq/state.json` so threads skip the tool call. Tests:
 `python3 -m unittest discover -s tests`.
+
+**Reply check.** The same hook also reads the turn's final reply, using
+`~/hq/reply_check.py` (copy it next to `context_check.py`; without it the
+hook does the context check only). It sends the turn back once, with a short
+fix-it note, when the reply ends in a question to the user or offers
+lettered options outside a numbered matter (`**MMDD-N.**` from `choices.py
+add`), or names an open matter without printing it in full. Code blocks and
+quotes don't count, so example questions are fine. Claude Code's reply comes
+from the transcript, Codex's from the hook's `last_assistant_message`. No
+extra hook entry is needed: an installed hook picks it up as soon as the
+file is there. Set `"replyCheck": false` in `~/hq/state.json` to turn it off.
+Without a hook, `python3 -I ~/hq/reply_check.py <reply file>` prints the same
+findings.
 
 **Changing it.** Ask HQ; see [Commands](#commands) for what to type. Lower the
 limit if threads feel slow before they hand off. Raise it if handoffs happen
