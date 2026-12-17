@@ -127,7 +127,8 @@ rule on in its next follow-up.
   spending always wait for you, in every mode.
 - **Tap-friendly choices.** Each matter you have to decide gets a dated
   number, `MMDD-N` (`1205-3` = the third matter raised on Dec 5, across all
-  threads), and keeps it in every reminder. Its first line says in 1-2
+  threads), and every reminder prints the whole matter again under that
+  number, never just the number and a title. Its first line says in 1-2
   sentences what the matter is and why it needs your pick, then the
   options as a Markdown list under it (`- **SA.** **(recommended)** what it
   means`, never "JF / JG: topic"), recommended option first, plus a
@@ -143,7 +144,9 @@ rule on in its next follow-up.
   ```
   You can answer with the letter ("AN") or the running number ("5 AN" =
   the newest matter numbered 5, open ones first). Codes
-  like `S3` always come with a few words of explanation.
+  like `S3` always come with a few words of explanation. Agents print the
+  open matters a reply names with one call:
+  `choices.py list --number 1205-3,1205-5`.
 - **Letters you can answer bare.** `choices.py add` hands out the letters.
   Two open matters never share one, so replying "SA" is enough. Letters run
   on through the day and start again from AA the next day once the old ones
@@ -304,6 +307,12 @@ Turn it off by saying "stop caveman" or "normal mode", or remove the line.
 - Reminders like "JF / JG: topic" made users scroll back to find what each
   letter meant. Every mention now spells out each letter, with a link to
   where it was asked, and `~/hq/choices.json` keeps the full list.
+- A reply said "1205-3 (About page wording) is still open", with only the
+  number and a title, and the user couldn't tell what to decide. The rulebook had allowed "number plus a few words" for any
+  matter, which contradicted its own rule to print every mention in full.
+  That short form is now for closed matters only. A reply that names an
+  open matter prints it in full, unless the same message already did, and
+  `choices.py list --number` takes several numbers so this costs one call.
 - Options separated by blank lines took a screen each, and plain newlines get
   joined into one paragraph by chat Markdown. Options now sit on consecutive
   lines ending in a backslash (a hard line break). Two trailing spaces also

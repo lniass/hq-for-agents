@@ -43,7 +43,8 @@ that raised it, and a blank line between matters. Pass `--here <this
 thread's id>` so matters raised in this same thread drop their Details
 line. Never bundle letters (`JF / JG: topic`) and never show an item code
 without a few words of what it is. If there are more than 8 open matters,
-show 8 and say how many more. The user can answer with the bare letter
+show 8 and say how many more, without naming their numbers (a named open
+matter is printed in full). The user can answer with the bare letter
 ("SA") or the running number ("5 SA" means the newest matter numbered 5,
 open ones first; `choices.py resolve 5` shows which).
 

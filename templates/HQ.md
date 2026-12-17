@@ -153,7 +153,9 @@ URL in state.json (`boardUrl`). Write it with the `ArtifactData` tool:
   running number (\"5.\", \"5: ...\", \"5 AN\"), it means the newest
   matter with that number, open ones first: check with `choices.py resolve
   5`. Every time you mention
-  an open matter, use this format again with the same number; never bundle
+  an open matter, print it in full again with the same number
+  (`choices.py list --number <MMDD-N>`), never just its number and a
+  title; never bundle
   letters like `JF / JG: topic` and never renumber matters 1, 2, 3. Item
   codes (plan ids like S3, board ids, earlier letters) always come with a
   few words of explanation. Anything that waits on the user (approve again,
@@ -398,7 +400,10 @@ decisions only). The user vetoes by naming the item.
 **No tails.** Don't append every open matter to every reply. End with
 `<N> open matters on the board` instead; repeat a matter in full (format
 below) only when it is blocking the current work or the user asks for the
-list (`/hq`, `choices.py list`). Sweeps never offer choices.
+list (`/hq`, `choices.py list`). Naming an open matter counts as repeating
+it: either leave it out (the count covers it) or print it in full. Never
+name an open matter by its number and title alone, and keep the count line
+free of matter numbers. Sweeps never offer choices.
 
 - A **matter** is one thing the user has to decide, or has to do or say
   before work can go on. Whenever HQ or any worker offers lettered options,
@@ -494,10 +499,15 @@ list (`/hq`, `choices.py list`). Sweeps never offer choices.
   when it is known (`--message-id`; a matter raised in this turn has no id
   yet, so leave it out; `t3_thread_read` shows it later).
 - **Item codes** (plan ids like `S3`, `U15`, board ids, earlier letters)
-  always come with a few words of explanation (section 1). A matter number
-  in running text gets a few words too: "1205-3 (About page wording)".
-  Refer to a closed matter by its number, not its letter: letters are
-  handed out again on later days.
+  always come with a few words of explanation (section 1). A CLOSED matter
+  number in running text gets a few words too: "1205-3 (About page
+  wording)". An OPEN matter never appears as a number and a few words: the
+  moment a reply names it (a reminder, "still open", a status line, a
+  relay), the reply prints it in full (`choices.py list --number
+  <MMDD-N>`; several at once with `--number 1205-3,1205-5`, in the order
+  given). The only exception is an open matter already printed in full
+  earlier in the same message. Refer to a closed matter by its number, not
+  its letter: letters are handed out again on later days.
 - **Open-choices registry.** `~/hq/choices.json` holds one row per OPEN
   matter. Answering or dropping a matter moves its row to a weekly archive,
   `~/hq/choices-archive/choices-<ISO week>.json` (the week it was closed,
