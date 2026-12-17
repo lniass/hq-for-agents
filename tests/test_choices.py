@@ -137,6 +137,52 @@ class ChoicesTest(unittest.TestCase):
         self.assertTrue(here.endswith("- **AB.** option 1"))
         self.assertNotIn("\\", out)
 
+    def test_list_one_number_prints_that_matter_in_full(self):
+        self.add(context="First matter.")
+        self.add(context="Second matter.")
+        out = self.run_cli("list", "--number", "1205-2").stdout.strip()
+        self.assertEqual(out, "\n".join([
+            "**1205-2.** Second matter.",
+            "- **AC.** **(recommended)** option 0",
+            "- **AD.** option 1",
+            "",
+            f"Details: {LINK}",
+        ]))
+
+    def test_list_several_numbers_in_the_order_given(self):
+        for text in ("First matter.", "Second matter.", "Third matter."):
+            self.add(context=text)
+        full = {n: self.run_cli("list", "--number", n).stdout.strip()
+                for n in ("1205-1", "1205-2", "1205-3")}
+        want = "\n\n".join([full["1205-3"], full["1205-1"]])
+        repeated = self.run_cli("list", "--number", "1205-3", "--number", "1205-1")
+        self.assertEqual(repeated.stdout.strip(), want)
+        self.assertEqual(repeated.stderr, "")
+        comma = self.run_cli("list", "--number", "1205-3, 1205-1,1205-3")
+        self.assertEqual(comma.stdout.strip(), want)
+        rows = json.loads(self.run_cli("list", "--json", "--number", "1205-2,1205-1").stdout)
+        self.assertEqual([r["number"] for r in rows], ["1205-2", "1205-1"])
+
+    def test_list_number_not_open_is_noted_on_stderr(self):
+        self.add(context="First matter.")
+        self.add(context="Second matter.")
+        self.run_cli("answer", "AC")
+        res = self.run_cli("list", "--number", "1205-1,1205-2")
+        self.assertTrue(res.stdout.startswith("**1205-1.** First matter."))
+        self.assertNotIn("1205-2", res.stdout)
+        self.assertIn("1205-2 is not among the open matters", res.stderr)
+        none = self.run_cli("list", "--number", "1205-9")
+        self.assertEqual(none.stdout.strip(), "No open choices.")
+
+    def test_history_several_numbers(self):
+        self.add(context="First matter.")
+        self.add(context="Second matter.")
+        self.run_cli("answer", "AA")
+        self.run_cli("drop", "1205-2")
+        out = self.run_cli("history", "--number", "1205-2", "--number", "1205-1").stdout
+        self.assertLess(out.index("**1205-2.** Second matter. (dropped)"),
+                        out.index("**1205-1.** First matter. (answered: AA)"))
+
     def test_add_prints_pasteable_block(self):
         res = self.run_cli("add", "--item", "x", "--context", "Pick.", "--thread-link", LINK,
                            "--option", "a", "--option", "b")
