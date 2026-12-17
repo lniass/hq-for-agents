@@ -43,7 +43,8 @@ Files: this rulebook `~/hq/HQ.md`, registry `~/hq/state.json`
   through `send_to_user`, which is shown in full.
 - Naming: the HQ thread's title is `*HQ: <short summary of what it routes>`.
   Only the HQ thread uses `*HQ`. Worker threads get a plain summary title with
-  no `*HQ` and no prefix.
+  no `*HQ` and no prefix. A retired HQ thread is renamed `xHQ (<date>,
+  replaced by *HQ thread): <old summary>` (section 8).
 
 ## 2. Mode (read `mode` in `~/hq/state.json`)
 - `observe` (start here): HQ proposes ("I'd start a worker for X, brief: ...")
@@ -361,9 +362,13 @@ one line. No other file changes.
   `bindToCurrentThread: true` on `watchdogTaskId`, don't create a second one).
   Write the new id into state.json (`hqThreadId`, `hqThreadLink`,
   `previousHqThreadId`, `handoffAt`) right after launch so worker reports
-  reach it. Rename the old thread `Retired HQ (<date>, replaced by *HQ thread)`
-  and settle it. Then write the reply, last as always, with one line
-  telling the user about the handoff and the new thread's link.
+  reach it. Rename the old thread `xHQ (<date>, replaced by *HQ thread):
+  <old title>`, where `<old title>` is its title without the leading
+  `*HQ: ` (only the live HQ thread carries `*HQ`), and settle it. Example:
+  `*HQ: Shop launch and blog`, retired on 2026-12-05, becomes `xHQ
+  (2026-12-05, replaced by *HQ thread): Shop launch and blog`. Then write
+  the reply, last as always, with one line telling the user about the
+  handoff and the new thread's link.
 - **Worker handoff:** the worker does it itself (brief rule in section 4).
   When a worker report names a replacement thread, update the board item's
   `owner` and `ownerThreadId`. HQ never hands off a worker's thread for it.
