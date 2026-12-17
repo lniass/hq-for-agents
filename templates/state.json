@@ -1,11 +1,16 @@
 {
   "hqThreadId": null,
   "hqThreadLink": null,
+  "previousHqThreadId": null,
+  "handoffAt": null,
   "boardUrl": null,
+  "boardSlug": null,
   "mode": "observe",
   "watchdogTaskId": null,
   "createdAt": null,
   "contextHandoffTokens": 240000,
   "contextCheckEveryMessages": 10,
-  "contextHooks": []
+  "contextHooks": [],
+  "chatStyle": null,
+  "keepSettled": {}
 }

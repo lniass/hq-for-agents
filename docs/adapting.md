@@ -33,6 +33,12 @@ tool. The rulebook names T3 tools; swap them for whatever your setup has.
 
 ## What you need to adapt
 - **Tool names** in `templates/HQ.md` and `templates/hq-skill.md`.
+- **Board tools without `ArtifactData`.** Some hosts reach the board through
+  the claude-artifacts MCP server, not the `ArtifactData` tool. There, read
+  with `db_query`, `db_list` or `db_get` and write with `db_write`, passing
+  the board artifact's slug. Keep the slug in state.json as `boardSlug`. One
+  `db_write` call (up to 50 ops) is the sweep's single batch, and every op
+  on an existing doc needs `ifVersion` from your latest read.
 - **The board page.** `templates/board.html` reads a claude.ai Artifact
   database (`claude.use("db")`). For a JSON file, a static page or a CLI that
   prints the lanes works just as well.
