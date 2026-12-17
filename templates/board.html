@@ -1,4 +1,10 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>HQ Board</title>
+<meta name="claude:search" content="A dispatch board for agent work threads, with lanes for items that need a decision, work in progress, work ready for a worker, and done. Each card shows a title, a short detail, the owning thread and pull request links. Also called a kanban board or task router dashboard.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;700&family=Atkinson+Hyperlegible:wght@400;700&family=JetBrains+Mono:wght@400;500&display=swap">
@@ -174,7 +180,7 @@ function renderMeta(snap) {
 
 (async () => {
   const banner = document.getElementById("banner");
-  const db = await claude.use("db");
+  const db = await window.claude?.use?.("db");
   if (!db) { banner.textContent = "Sign in to claude.ai to see the board."; return; }
   const slow = setTimeout(() => { banner.textContent = "The board can't be reached yet. It will appear when the connection returns."; banner.hidden = false; }, 10000);
   db.collection("items").onSnapshot(snap => {
