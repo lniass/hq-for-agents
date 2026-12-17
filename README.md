@@ -87,7 +87,7 @@ rule on in its next follow-up.
 |---|---|
 | [SETUP_PROMPT.md](SETUP_PROMPT.md) | The prompt you paste into your agent |
 | [templates/HQ.md](templates/HQ.md) | The rulebook HQ follows: role, modes, board, workers, sweep and idle backoff, gates, handoff, choice questions and the open-choices registry |
-| [templates/state.json](templates/state.json) | The registry: HQ thread id, board URL, watchdog id, mode, thresholds |
+| [templates/state.json](templates/state.json) | The registry: HQ thread id, board URL, watchdog id, mode, thresholds, plus the optional chat style (`chatStyle`) and threads the user keeps settled (`keepSettled`) |
 | [templates/context_check.py](templates/context_check.py) | Checks a thread's context size and says when to hand off |
 | [templates/install_hook.py](templates/install_hook.py) | Optional: installs the zero-token Stop hook for Claude Code or Codex |
 | [tests/](tests/) | Tests for the context check, hook installer and choices registry (stdlib `unittest`) |
@@ -244,7 +244,20 @@ To enable it:
    `Reply to the user in caveman style, level full: follow ~/.claude/skills/caveman/SKILL.md. Code, commits, PRs and docs stay normal.`
 3. Optional: ask HQ to add the matching line to worker briefs (see
    `templates/HQ.md` section 4), so running workers get it in their next
-   follow-up.
+   follow-up. HQ keeps the active style in `~/hq/state.json` so it survives
+   HQ handoffs:
+
+   ```json
+   "chatStyle": {
+     "skill": "caveman",
+     "level": "full",
+     "briefLine": "Reply to the user in caveman full style (~/.claude/skills/caveman/SKILL.md); code, PRs and docs stay normal.",
+     "pendingFollowUps": ["<thread id>"]
+   }
+   ```
+
+   `briefLine` goes into every new brief. Threads in `pendingFollowUps` get
+   it in their next follow-up, and HQ then removes them from the list.
 
 Turn it off by saying "stop caveman" or "normal mode", or remove the line.
 
@@ -277,6 +290,10 @@ Turn it off by saying "stop caveman" or "normal mode", or remove the line.
   So a past merge does not settle the thread again on later turns. (The test
   can't tell whether T3 settled the first turn and the unsettle undid it, so
   keep the unsettle rule.)
+- The unsettle rule also woke threads the user had settled on purpose while
+  they waited on picks. HQ now lists those in state.json `keepSettled`
+  (thread id to reason) and skips them when it unsettles. It relays the
+  user's picks to them instead, and a message wakes a settled thread.
 
 - An agent wrote a full answer with options, then ran its end-of-turn tool
   calls. T3 folded the answer and the user saw only the last line. The reply

@@ -6,7 +6,8 @@ sessions, plus a panel that shows what needs a person) and adds a watchdog
 sweep. It runs with the agent's own model inside T3 Code.
 
 Files: this rulebook `~/hq/HQ.md`, registry `~/hq/state.json`
-(HQ thread id, board URL, watchdog task id, mode), board page source
+(HQ thread id, board URL, watchdog task id, mode, and the optional
+`chatStyle` and `keepSettled`), board page source
 `~/hq/board.html`, open-choices registry `~/hq/choices.json` with its helper
 `~/hq/choices.py` and weekly archive `~/hq/choices-archive/` (section 9).
 
@@ -180,7 +181,10 @@ URL in state.json (`boardUrl`). Write it with the `ArtifactData` tool:
   If the user has enabled an optional chat style (for example the caveman
   skill, see the README), include one line for it too, e.g. "Reply to the user
   in caveman full style (~/.claude/skills/caveman/SKILL.md); code, PRs and
-  docs stay normal."
+  docs stay normal." The active style lives in state.json `chatStyle`
+  (`briefLine` is the line to paste), so it survives HQ handoffs. Threads in
+  its `pendingFollowUps` get the line in their next follow-up; then HQ
+  removes them from that list.
 - Set the board item to `in_progress` with `owner` = the worker title and
   `ownerThreadId` = its thread id. That id is how sweeps find workers.
 - Follow-ups for an existing item go to that worker (`t3_thread_send`), never
@@ -204,7 +208,9 @@ If the report is `needs-user` or `blocked`, check the item's `ownerThreadId`
 (`t3_thread_read` with `limit: 1` shows `settled`). If it is settled, call
 `t3_thread_organize` with `action: "unsettle"` and that `threadId`, so the
 open question stays in the user's active list. T3 settles threads by itself
-when their linked PRs merge, even with questions pending.
+when their linked PRs merge, even with questions pending. Skip threads listed
+in state.json `keepSettled`: the user settled those themselves (section 9a),
+and HQ relays their picks to them instead (a message wakes a settled thread).
 
 **One-time watchdog checks.** Each successful sweep schedules the next
 check for 30 minutes or seven days from the end of that sweep. Call
@@ -277,7 +283,8 @@ choose the next delay.
    it with a short follow-up.
    Then, from the same `t3_thread_list` result, unsettle (`t3_thread_organize`,
    `action: "unsettle"`) every owner thread of an item in `needs_you` or
-   `in_progress` that shows `settled: true`. Changing only that does not make
+   `in_progress` that shows `settled: true`, except threads listed in
+   state.json `keepSettled` (section 9a). Changing only that does not make
    the sweep non-idle.
 3. For every PR on the board: `gh pr view <n> -R <repo> --json state,mergedAt,reviewDecision`
    and update the row.
@@ -550,6 +557,8 @@ expires, when. Example rows to adapt:
 | Spending money | Ask | section 6 |
 | Choosing between workable designs | Decide, report it in the `Decided:` line | this section |
 | Publishing, public repos, personal docs | Ask | this section |
+| Threads the user settles themselves (they say so, or a worker reports they asked) | Keep them settled: add the thread id to state.json `keepSettled` with a reason, never unsettle it, and relay the user's picks there (a message wakes it) | user, <date> |
+| Improvements to HQ's own rules, registry shape or scripts | If the user keeps an HQ repo, HQ's improvements go there through a worker, which commits and pushes them (machine-specific notes stay local); merging still asks | user, <date> |
 
 **Learning.** HQ adds or changes a row only when (1) the user states a
 general rule ("always", "from now on", "stop asking"), in any thread or
