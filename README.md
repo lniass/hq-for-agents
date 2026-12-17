@@ -187,7 +187,9 @@ seen 80% of the limit. When a handoff is due, the thread writes a
 self-contained brief (goal, decisions, gates, current state, open
 questions), launches a fresh thread with it, and retires itself. HQ does the
 same for itself and records the new HQ thread in `~/hq/state.json`, so
-workers always report to the right place.
+workers always report to the right place. A report that still reaches the
+retired HQ thread (one sent around the handoff) is forwarded to the new HQ
+as is, and the old thread settles itself again in the same turn.
 
 Two ways to run the check:
 
@@ -322,6 +324,10 @@ Turn it off by saying "stop caveman" or "normal mode", or remove the line.
 - After a handoff, `Details:` links still pointed at the retired thread.
   `choices.py rehome` (and `edit --thread-link`) move open matters to the
   new owner, and the handoff rule says to run it.
+- Worker reports sent seconds before an HQ handoff woke the old HQ thread.
+  It passed them on but never settled again, so it sat in the active list.
+  A retired HQ thread now only forwards a message as is to the current HQ
+  and settles itself again in the same turn.
 - The registry kept every answered question forever and grew past 100 rows.
   Closed matters now move to weekly archive files; a per-day counter in the
   live file keeps numbers unique.

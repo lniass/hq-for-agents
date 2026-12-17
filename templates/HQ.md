@@ -369,6 +369,16 @@ one line. No other file changes.
   (2026-12-05, replaced by *HQ thread): Shop launch and blog`. Then write
   the reply, last as always, with one line telling the user about the
   handoff and the new thread's link.
+- **Retired HQ thread:** after the handoff, the old HQ thread is only a
+  forwarder (it knows it is retired because state.json `hqThreadId` no
+  longer names it). When a message reaches it (usually a worker report sent
+  around the handoff), it forwards the message verbatim to the current HQ
+  (`hqThreadId`, read fresh from state.json) with `t3_thread_send`, under a
+  one-line header `Forwarded by the retired HQ:`. It takes no other action
+  on the message: no board writes, no registry calls, no workers, no
+  answer to the sender. Then, in that same turn, it settles itself again
+  (`t3_thread_organize`, action `settle`, no `threadId`) and replies in one
+  line. Otherwise each late message leaves it in the active list.
 - **Worker handoff:** the worker does it itself (brief rule in section 4).
   When a worker report names a replacement thread, update the board item's
   `owner` and `ownerThreadId`. HQ never hands off a worker's thread for it.
