@@ -104,7 +104,6 @@ instructions.
 from __future__ import annotations
 
 import argparse
-import fcntl
 import json
 import os
 import re
@@ -112,9 +111,16 @@ import shutil
 import string
 import sys
 import tempfile
+import time
 from contextlib import contextmanager
 from datetime import date, datetime, timezone
 from pathlib import Path
+
+try:
+    import fcntl
+except ImportError:  # Windows: lock one byte of the lock file with msvcrt instead
+    fcntl = None
+    import msvcrt
 
 HQ_HOME = Path(os.environ.get("HQ_HOME", Path.home() / "hq")).expanduser()
 REGISTRY = HQ_HOME / "choices.json"
@@ -304,11 +310,24 @@ def write_json(path: Path, data: dict) -> None:
 def locked():
     HQ_HOME.mkdir(parents=True, exist_ok=True)
     with open(LOCK, "a", encoding="utf-8") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+        if fcntl:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+        else:
+            lock.seek(0)
+            while True:  # LK_LOCK gives up after 10 s; wait as long as flock does
+                try:
+                    msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+                    break
+                except OSError:
+                    time.sleep(0.05)
         try:
             yield
         finally:
-            fcntl.flock(lock, fcntl.LOCK_UN)
+            if fcntl:
+                fcntl.flock(lock, fcntl.LOCK_UN)
+            else:
+                lock.seek(0)
+                msvcrt.locking(lock.fileno(), msvcrt.LK_UNLCK, 1)
 
 
 # ---------- numbers and letters ----------
