@@ -87,7 +87,7 @@ rule on in its next follow-up.
 |---|---|
 | [SETUP_PROMPT.md](SETUP_PROMPT.md) | The prompt you paste into your agent |
 | [templates/HQ.md](templates/HQ.md) | The rulebook HQ follows: role, modes, board, workers, sweep and idle backoff, gates, handoff, choice questions and the open-choices registry |
-| [templates/state.json](templates/state.json) | The registry: HQ thread id, board URL, watchdog id, mode, thresholds, plus the optional chat style (`chatStyle`) and threads the user keeps settled (`keepSettled`) |
+| [templates/state.json](templates/state.json) | The registry: HQ thread id, board URL, watchdog id, mode, thresholds, the HQ thread's title prefix (`hqTitlePrefix`, default `#HQ`), plus the optional chat style (`chatStyle`) and threads the user keeps settled (`keepSettled`) |
 | [templates/context_check.py](templates/context_check.py) | Checks a thread's context size and says when to hand off |
 | [templates/install_hook.py](templates/install_hook.py) | Optional: installs the zero-token Stop hook for Claude Code or Codex |
 | [tests/](tests/) | Tests for the context check, hook installer and choices registry (stdlib `unittest`) |

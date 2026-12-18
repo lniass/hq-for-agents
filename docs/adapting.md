@@ -33,6 +33,9 @@ tool. The rulebook names T3 tools; swap them for whatever your setup has.
 
 ## What you need to adapt
 - **Tool names** in `templates/HQ.md` and `templates/hq-skill.md`.
+- **Thread titles.** The live HQ thread is titled `#HQ: <summary>`. If your
+  app rejects `#` in titles, set `hqTitlePrefix` to `HQ` in state.json once
+  per machine; HQ.md takes the prefix from there.
 - **Board tools without `ArtifactData`.** Some hosts reach the board through
   the claude-artifacts MCP server, not the `ArtifactData` tool. There, read
   with `db_query`, `db_list` or `db_get` and write with `db_write`, passing

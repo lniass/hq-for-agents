@@ -70,8 +70,10 @@ doc (`lastSweep`, `mode: "observe"`, `note`, `idleSweeps: 0`,
 `watchdog: "running"`), with one `ArtifactData` batch.
 
 ## 5. Launch the HQ thread
-Use `t3_thread_launch` with the title `*HQ: <short summary of what it routes>`,
-`runtimeMode: "auto"` and the main project. Send this as the first message:
+Use `t3_thread_launch` with the title `#HQ: <short summary of what it routes>`
+(if your agent app rejects `#` in titles, use `HQ: ` and set `hqTitlePrefix`
+to `HQ` in state.json), `runtimeMode: "auto"` and the main project. Send
+this as the first message:
 
 > You are HQ, the router that coordinates all of this user's work threads.
 > Read ~/hq/HQ.md now and follow it for the life of this thread. The registry

@@ -6,6 +6,7 @@
   "boardUrl": null,
   "boardSlug": null,
   "mode": "observe",
+  "hqTitlePrefix": "#HQ",
   "watchdogTaskId": null,
   "createdAt": null,
   "contextHandoffTokens": 240000,
