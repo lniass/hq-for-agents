@@ -87,7 +87,7 @@ rule on in its next follow-up.
 |---|---|
 | [SETUP_PROMPT.md](SETUP_PROMPT.md) | The prompt you paste into your agent |
 | [templates/HQ.md](templates/HQ.md) | The rulebook HQ follows: role, modes, board, workers, sweep and idle backoff, gates, handoff, choice questions and the open-choices registry |
-| [templates/state.json](templates/state.json) | The registry: HQ thread id, board URL, watchdog id, mode, thresholds, plus the optional chat style (`chatStyle`) and threads the user keeps settled (`keepSettled`) |
+| [templates/state.json](templates/state.json) | The registry: HQ thread id, board URL, watchdog id, mode, thresholds, the HQ thread's title prefix (`hqTitlePrefix`, default `#HQ`), plus the optional chat style (`chatStyle`) and threads the user keeps settled (`keepSettled`) |
 | [templates/context_check.py](templates/context_check.py) | Checks a thread's context size and says when to hand off |
 | [templates/install_hook.py](templates/install_hook.py) | Optional: installs the zero-token Stop hook for Claude Code or Codex |
 | [tests/](tests/) | Tests for the context check, hook installer and choices registry (stdlib `unittest`) |
@@ -187,7 +187,9 @@ seen 80% of the limit. When a handoff is due, the thread writes a
 self-contained brief (goal, decisions, gates, current state, open
 questions), launches a fresh thread with it, and retires itself. HQ does the
 same for itself and records the new HQ thread in `~/hq/state.json`, so
-workers always report to the right place.
+workers always report to the right place. A report that still reaches the
+retired HQ thread (one sent around the handoff) is forwarded to the new HQ
+as is, and the old thread settles itself again in the same turn.
 
 Two ways to run the check:
 
@@ -322,6 +324,10 @@ Turn it off by saying "stop caveman" or "normal mode", or remove the line.
 - After a handoff, `Details:` links still pointed at the retired thread.
   `choices.py rehome` (and `edit --thread-link`) move open matters to the
   new owner, and the handoff rule says to run it.
+- Worker reports sent seconds before an HQ handoff woke the old HQ thread.
+  It passed them on but never settled again, so it sat in the active list.
+  A retired HQ thread now only forwards a message as is to the current HQ
+  and settles itself again in the same turn.
 - The registry kept every answered question forever and grew past 100 rows.
   Closed matters now move to weekly archive files; a per-day counter in the
   live file keeps numbers unique.

@@ -6,8 +6,9 @@ sessions, plus a panel that shows what needs a person) and adds a watchdog
 sweep. It runs with the agent's own model inside T3 Code.
 
 Files: this rulebook `~/hq/HQ.md`, registry `~/hq/state.json`
-(HQ thread id, board URL, watchdog task id, mode, and the optional
-`chatStyle` and `keepSettled`), board page source
+(HQ thread id, board URL, watchdog task id, mode, title prefix
+`hqTitlePrefix`, and the optional `chatStyle` and `keepSettled`), board
+page source
 `~/hq/board.html`, open-choices registry `~/hq/choices.json` with its helper
 `~/hq/choices.py` and weekly archive `~/hq/choices-archive/` (section 9).
 
@@ -41,9 +42,12 @@ Files: this rulebook `~/hq/HQ.md`, registry `~/hq/state.json`
   before a tool call, so an answer written earlier can be missed. Text the
   user must read mid-turn (a draft, a question before a tool call) goes
   through `send_to_user`, which is shown in full.
-- Naming: the HQ thread's title is `*HQ: <short summary of what it routes>`.
-  Only the HQ thread uses `*HQ`. Worker threads get a plain summary title with
-  no `*HQ` and no prefix.
+- Naming: the HQ thread's title is `<hqTitlePrefix>: <short summary of what
+  it routes>`, with `hqTitlePrefix` from state.json (default `#HQ`; set it
+  to `HQ` on a machine whose agent app rejects `#` in titles). Only the live
+  HQ thread carries the prefix. Worker threads get a plain summary title
+  with no prefix. A retired HQ thread is renamed `xHQ (<date>, replaced by
+  <hqTitlePrefix> thread): <old summary>` (section 8).
 
 ## 2. Mode (read `mode` in `~/hq/state.json`)
 - `observe` (start here): HQ proposes ("I'd start a worker for X, brief: ...")
@@ -88,7 +92,7 @@ URL in state.json (`boardUrl`). Write it with the `ArtifactData` tool:
 
 ## 4. Workers
 - Start one with `t3_thread_launch`: a plain summary title for the item (no
-  `*HQ`, no prefix), `runtimeMode: "auto"`, the project that fits, and
+  prefix at all), `runtimeMode: "auto"`, the project that fits, and
   `workspaceStrategy: worktree` when the work changes a repo. One worker per
   board item.
 - Worker brief (the first message) must include: the goal in the user's words,
@@ -354,16 +358,31 @@ one line. No other file changes.
   says so.
 - **HQ handoff** when `handoff_due` is true: finish the current work first
   (but keep the reply text for the end of the turn). Then launch a new HQ
-  thread titled `*HQ: <summary>` (same project, `auto`)
+  thread titled `<hqTitlePrefix>: <summary>` (section 1; same project, `auto`)
   with a self-contained brief: read HQ.md, the state at handoff (running
   workers, Needs-you items, open user decisions, deferred items, lessons), and
   the first-turn steps (confirm state.json, rebind the watchdog with
   `bindToCurrentThread: true` on `watchdogTaskId`, don't create a second one).
   Write the new id into state.json (`hqThreadId`, `hqThreadLink`,
   `previousHqThreadId`, `handoffAt`) right after launch so worker reports
-  reach it. Rename the old thread `Retired HQ (<date>, replaced by *HQ thread)`
-  and settle it. Then write the reply, last as always, with one line
-  telling the user about the handoff and the new thread's link.
+  reach it. Rename the old thread `xHQ (<date>, replaced by <hqTitlePrefix>
+  thread): <old title>`, where `<old title>` is its title without the
+  leading `<hqTitlePrefix>: ` (or an older prefix such as `*HQ: `), and
+  settle it. Example with the default `#HQ`:
+  `#HQ: Shop launch and blog`, retired on 2026-12-05, becomes `xHQ
+  (2026-12-05, replaced by #HQ thread): Shop launch and blog`. Then write
+  the reply, last as always, with one line telling the user about the
+  handoff and the new thread's link.
+- **Retired HQ thread:** after the handoff, the old HQ thread is only a
+  forwarder (it knows it is retired because state.json `hqThreadId` no
+  longer names it). When a message reaches it (usually a worker report sent
+  around the handoff), it forwards the message verbatim to the current HQ
+  (`hqThreadId`, read fresh from state.json) with `t3_thread_send`, under a
+  one-line header `Forwarded by the retired HQ:`. It takes no other action
+  on the message: no board writes, no registry calls, no workers, no
+  answer to the sender. Then, in that same turn, it settles itself again
+  (`t3_thread_organize`, action `settle`, no `threadId`) and replies in one
+  line. Otherwise each late message leaves it in the active list.
 - **Worker handoff:** the worker does it itself (brief rule in section 4).
   When a worker report names a replacement thread, update the board item's
   `owner` and `ownerThreadId`. HQ never hands off a worker's thread for it.
