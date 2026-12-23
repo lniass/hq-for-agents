@@ -331,6 +331,13 @@ Turn it off by saying "stop caveman" or "normal mode", or remove the line.
 - The registry kept every answered question forever and grew past 100 rows.
   Closed matters now move to weekly archive files; a per-day counter in the
   live file keeps numbers unique.
+- Row ids were `<item>-<letter>`, and letters come back on later days. A
+  matter raised for the same item with the same letter as a closed one
+  got that closed row's id, and when it closed the archive skipped it as
+  a duplicate, so it vanished from `history`. Ids now carry the date and
+  number (`261223-1-AA-<item>`), `migrate` rewrites old ones, and the
+  archive keeps a row whose id is taken under a new id instead of
+  dropping it.
 
 ## Credits
 

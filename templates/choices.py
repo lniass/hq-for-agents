@@ -18,6 +18,9 @@ Usage (stdlib only; run with `python3 -I`):
       To choose letters yourself, write every option as `KA=meaning` (and
       optionally `--recommended KA`). Prints `<row id> <number> <letters>`,
       a blank line, then the matter ready to paste (no Details line).
+      The row id is `<yymmdd>-<n>-<first letter>-<item>` (e.g.
+      `261205-3-SA-hero-copy`): letters come back on later days, but the
+      date and number in the id never repeat.
 
   choices.py answer <letter>                 e.g. answer SA
   choices.py answer <number> <letter>        e.g. answer 1205-3 SA, answer 5 SA
@@ -27,7 +30,9 @@ Usage (stdlib only; run with `python3 -I`):
       reply like "SA" is enough. Already archived: says when and how.
       Anywhere a number is taken, a short number (`5`, `5.` or `5:`) means
       the most recent matter whose running number is 5, open ones first
-      (see `resolve`).
+      (see `resolve`). `MMDD-N` means the newest matter with that number;
+      the same number with its year, `yymmdd-n` (e.g. `261205-3`), means
+      that one day's matter.
 
   choices.py resolve <short-or-full number>
       Prints the full number of the matter a short reference like "5" means
@@ -71,6 +76,8 @@ Usage (stdlib only; run with `python3 -I`):
                      [--number <MMDD-N>] [--short] [--json]
       Prints closed matters from the archive (default: this week's file),
       same format plus their status and pick.
+      `--number` looks in every week unless `--week` is given, and also
+      takes `yymmdd-n` to show only that year's matter.
 
   choices.py reserve <prefix> --item <item-id>
   choices.py unreserve <prefix>
@@ -79,10 +86,12 @@ Usage (stdlib only; run with `python3 -I`):
 
   choices.py migrate
       Upgrades an older registry: gives every row a matter number from its
-      creation date and moves closed rows to the weekly archive (by their
-      updatedAt), after copying the file to choices.json.bak-<timestamp>
-      (mode 600). Every other write command does the same on its own;
-      `list` shows the same numbers without writing.
+      creation date and an id in the current format, and moves closed rows
+      to the weekly archive (by their updatedAt), after copying the file to
+      choices.json.bak-<timestamp> (mode 600). Archive files from before
+      the current format get the new ids too, each after a copy to
+      <name>.bak-<timestamp>. Every other write command does the same on
+      its own; `list` shows the same numbers without writing.
 
 Letters: two-letter codes AA, AB ... ZZ. `add` hands out the lowest free
 run, where free means no open row holds the code, it is not reserved for
@@ -90,7 +99,8 @@ another item, and it was not handed out earlier the same day (the live
 file remembers today's codes in `dayLetters`). So letters run on within a
 day and start again from AA on a new day, once the old ones are closed.
 Matter numbers stay unique after archiving: the live file keeps a per-day
-counter in `days`.
+counter in `days`. Row ids carry that number with its full date, so they
+never repeat either, and archiving never drops a row.
 
 Days use the time zone in $HQ_TZ (an IANA name such as America/Toronto) if
 set, else the registry's "timezone" field (`choices.py config --timezone`),
@@ -124,8 +134,9 @@ WEEK = re.compile(r"^\d{4}-W\d{2}$")
 LETTER = re.compile(r"^[A-Z]{1,3}$")
 EXPLICIT = re.compile(r"^\s*([A-Z]{1,3})\s*=(.*)$", re.S)
 NUMBER = re.compile(r"^\d{4}-\d+$")
+DATED = re.compile(r"^\d{6}-\d+$")  # yymmdd-n: a matter number with its year
 SHORT = re.compile(r"^(\d+)[.:]?$")
-VERSION = 2
+VERSION = 3  # 3: row ids <yymmdd>-<n>-<letter>-<item> (were <item>-<letter>)
 CODES = [a + b for a in string.ascii_uppercase for b in string.ascii_uppercase]
 MAX_CONTEXT_SENTENCES = 3
 MAX_CONTEXT_CHARS = 450
@@ -189,6 +200,7 @@ def load() -> dict:
 def upgrade(data: dict) -> dict:
     """Bring an older registry to VERSION in memory. Deterministic, so `list`
     shows the numbers a later write will store."""
+    from_version = data.get("_from_version", data.get("version", 1))
     data.setdefault("days", {})
     data.setdefault("dayLetters", {})
     data.setdefault("reservations", {})
@@ -200,34 +212,37 @@ def upgrade(data: dict) -> dict:
         for _, row in sorted(legacy, key=created):
             when = parse_stamp(row.get("createdAt")) or utcnow()
             assign_number(data, row, local_day(data, when))
+    if from_version < 3:
+        assign_ids(data["choices"])
     if not data.get("dayLetters") and data["choices"]:
         # Seed from rows that carry their day (e.g. right after numbering).
         for r in data["choices"]:
             if r.get("numberDay"):
                 add_day_letters(data, r["numberDay"], [o["letter"] for o in r["options"]])
-    data["_from_version"] = data.get("_from_version", data.get("version", 1))
+    data["_from_version"] = from_version
     data["version"] = VERSION
     return data
 
 
 def load_for_write() -> dict:
     """load() plus, for a file from an older version, a mode-600 backup
-    before the first write changes it."""
+    before the first write changes it, and the same upgrade for the archive."""
     data = load()
     if data["_from_version"] < VERSION and REGISTRY.exists():
-        backup_registry()
+        backup(REGISTRY)
+        migrate_archives()
     return data
 
 
-def backup_registry() -> Path:
-    backup = REGISTRY.with_name(f"choices.json.bak-{utcnow():%Y%m%dT%H%M%SZ}")
-    n = 2
-    while backup.exists():
-        backup = REGISTRY.with_name(f"choices.json.bak-{utcnow():%Y%m%dT%H%M%SZ}-{n}")
-        n += 1
-    shutil.copyfile(REGISTRY, backup)
-    os.chmod(backup, 0o600)
-    return backup
+def backup(path: Path) -> Path:
+    """Copies a file to <name>.bak-<timestamp> (mode 600) beside it."""
+    name = f"{path.name}.bak-{utcnow():%Y%m%dT%H%M%SZ}"
+    copy, n = path.with_name(name), 2
+    while copy.exists():
+        copy, n = path.with_name(f"{name}-{n}"), n + 1
+    shutil.copyfile(path, copy)
+    os.chmod(copy, 0o600)
+    return copy
 
 
 def save(data: dict) -> int:
@@ -241,8 +256,7 @@ def save(data: dict) -> int:
     for week, rows in by_week.items():
         path = archive_path(week)
         arch = read_archive(path) if path.exists() else {"version": VERSION, "week": week, "choices": []}
-        have = {r["id"] for r in arch["choices"]}
-        arch["choices"].extend(r for r in rows if r["id"] not in have)
+        merge_into_archive(arch, rows, path.name)
         write_json(path, arch)
     keep = {k: v for k, v in data.items() if not k.startswith("_")}
     keep["choices"] = [r for r in data["choices"] if r["status"] == "open"]
@@ -250,6 +264,44 @@ def save(data: dict) -> int:
     keep["dayLetters"] = {k: v for k, v in data.get("dayLetters", {}).items() if k >= today}
     write_json(REGISTRY, keep)
     return len(closed)
+
+
+def merge_into_archive(arch: dict, rows: list[dict], name: str) -> None:
+    """Appends closed rows to an archive. A row that is already there
+    unchanged is skipped (an earlier save stopped before the live write); a
+    different row with the same id is kept too, under a new id, with a
+    warning. No row is ever dropped."""
+    have = {r["id"]: r for r in arch["choices"]}
+    for r in rows:
+        old = have.get(r["id"])
+        if old == r:
+            continue
+        if old is not None:
+            new_id = unique_id(r["id"], have)
+            print(f"choices.py: {r.get('number')}: id {r['id']} is already in {name}; "
+                  f"archived as {new_id}", file=sys.stderr)
+            r = {**r, "id": new_id}
+        arch["choices"].append(r)
+        have[r["id"]] = r
+
+
+def migrate_archives() -> int:
+    """Gives the rows of archive files older than VERSION ids in the current
+    format, after copying each file to <name>.bak-<timestamp>. Returns how
+    many files changed. Call inside locked()."""
+    paths = old_archives()
+    for path in paths:
+        arch = read_archive(path)
+        assign_ids(arch["choices"])
+        arch["version"] = VERSION
+        backup(path)
+        write_json(path, arch)
+    return len(paths)
+
+
+def old_archives() -> list[Path]:
+    paths = sorted(ARCHIVE.glob("choices-*-W*.json")) if ARCHIVE.is_dir() else []
+    return [p for p in paths if read_archive(p).get("version", 1) < VERSION]
 
 
 def iso_week(data: dict, when: datetime) -> str:
@@ -321,6 +373,37 @@ def assign_number(data: dict, row: dict, day: date) -> None:
     data["days"][key] = n
     row["number"] = f"{day:%m%d}-{n}"
     row["numberDay"] = key
+
+
+def dated_number(row: dict) -> str:
+    """The matter number with its year, `yymmdd-n` (261205-3). Users see
+    MMDD-N; this form tells years apart, in ids and as a lookup key."""
+    day = row.get("numberDay") or ""
+    return f"{day[2:4]}{day[5:7]}{day[8:10]}-{(row.get('number') or '').split('-')[-1]}"
+
+
+def make_row_id(row: dict) -> str:
+    """`<yymmdd>-<n>-<first letter>-<item>`, e.g. 261205-3-SA-hero-copy.
+    Matter numbers are never reused, so neither are ids, even though
+    letters come back on later days."""
+    return f"{dated_number(row)}-{row['options'][0]['letter']}-{row['itemId']}"
+
+
+def unique_id(base: str, taken) -> str:
+    row_id, n = base, 2
+    while row_id in taken:
+        row_id, n = f"{base}-{n}", n + 1
+    return row_id
+
+
+def assign_ids(rows: list[dict]) -> None:
+    """Gives rows from before version 3 ids in the current format. Their
+    ids were <item>-<letter>, which came back with the letters."""
+    taken: set[str] = set()
+    for r in rows:
+        if r.get("number") and r.get("numberDay") and r.get("options"):
+            r["id"] = unique_id(make_row_id(r), taken)
+        taken.add(r["id"])
 
 
 def add_day_letters(data: dict, day: str, letters: list[str]) -> None:
@@ -409,7 +492,7 @@ def resolve_short(data: dict, n: str) -> dict | None:
 
 
 def by_number(key: str) -> bool:
-    return bool(NUMBER.match(key) or SHORT.match(key))
+    return bool(NUMBER.match(key) or DATED.match(key) or SHORT.match(key))
 
 
 def find(data: dict, key: str, letter: str | None = None) -> dict:
@@ -425,10 +508,16 @@ def find(data: dict, key: str, letter: str | None = None) -> dict:
         if not hit:
             die(f"no matter with running number {m.group(1)}")
         key = hit["number"]
+    if DATED.match(key):
+        hits = [r for r in rows if dated_number(r) == key]
+        if hits:
+            return hits[0]
+        archived_hint(data, lambda r: dated_number(r) == key, f"matter {key}")
+        die(f"no matter numbered {key}")
     if NUMBER.match(key):
         hits = [r for r in rows if r.get("number") == key]
         if hits:
-            return hits[-1]
+            return max(hits, key=lambda r: r.get("numberDay") or "")  # the newest year
         archived_hint(data, lambda r: r.get("number") == key, f"matter {key}")
         die(f"no matter numbered {key}")
     if letter:
@@ -497,13 +586,8 @@ def cmd_add(args) -> None:
             for o, l in zip(options, letters):
                 o["letter"] = l
             rec = letters[0]
-        base = f"{args.item}-{letters[0]}"
-        ids = {r["id"] for r in data["choices"]}
-        row_id, n = base, 2
-        while row_id in ids:
-            row_id, n = f"{base}-{n}", n + 1
         row = {
-            "id": row_id,
+            "id": None,
             "itemId": args.item,
             "number": None,
             "numberDay": None,
@@ -522,10 +606,11 @@ def cmd_add(args) -> None:
             "updatedAt": stamp(now),
         }
         assign_number(data, row, day)
+        row["id"] = unique_id(make_row_id(row), {r["id"] for r in data["choices"]})
         data["choices"].append(row)
         add_day_letters(data, day.isoformat(), letters)
         save(data)
-    print(f"{row_id} {row['number']} {','.join(letters)}\n")
+    print(f"{row['id']} {row['number']} {','.join(letters)}\n")
     print(render(row, details=False))
 
 
@@ -603,12 +688,14 @@ def cmd_resolve(args) -> None:
     key = args.key.strip()
     if SHORT.match(key):
         row = resolve_short(data, str(int(SHORT.match(key).group(1))))
-    elif NUMBER.match(key):
-        rows = [r for r in archived_rows() + data["choices"] if r.get("number") == key]
-        row = (next((r for r in rows if r["status"] == "open"), None)
-               or max(rows, key=lambda r: r.get("numberDay") or "", default=None))
+    elif NUMBER.match(key) or DATED.match(key):
+        same = (lambda r: r.get("number") == key) if NUMBER.match(key) else \
+            (lambda r: dated_number(r) == key)
+        rows = [r for r in archived_rows() + data["choices"] if same(r)]
+        opened = [r for r in rows if r["status"] == "open"]
+        row = max(opened or rows, key=lambda r: r.get("numberDay") or "", default=None)
     else:
-        die("give a matter number: 5, 5., 5: or 1205-5")
+        die("give a matter number: 5, 5., 5:, 1205-5 or 261205-5")
     if not row:
         die(f"no matter matches {key!r}")
     print(row["number"] + "\n")
@@ -660,13 +747,14 @@ def cmd_migrate(args) -> None:
         data = load()
         legacy = data["_from_version"] < VERSION
         closed = sum(1 for r in data["choices"] if r["status"] != "open")
-        if not legacy and not closed:
+        if not legacy and not closed and not old_archives():
             print("already up to date")
             return
-        backup = backup_registry()
+        copy = backup(REGISTRY)
+        files = migrate_archives()
         moved = save(data)
     print(f"upgraded to version {VERSION}; moved {moved} closed rows to {ARCHIVE}; "
-          f"backup at {backup}")
+          f"new ids in {files} archive files (each backed up beside it); backup at {copy}")
 
 
 def thread_key(value: str | None) -> str:
@@ -734,15 +822,45 @@ def cmd_list(args) -> None:
     show(rows, args, "No open choices.")
 
 
+def pin_years(rows: list[dict], args) -> list[dict]:
+    """Lets `--number` name one year's matter as `yymmdd-n` (261205-3): the
+    key becomes its MMDD-N, and rows with that MMDD-N from other years are
+    left out. `--number` holds one value, or a list when it is repeatable."""
+    many = isinstance(args.number, list)
+    values = args.number if many else [args.number] if args.number else []
+    pinned: dict[str, set[str]] = {}
+    plain: set[str] = set()
+    out = []
+    for value in values:
+        keys = []
+        for key in value.split(","):
+            key = key.strip()
+            if DATED.match(key):
+                day, n = key.split("-")
+                key = f"{day[2:]}-{int(n)}"
+                pinned.setdefault(key, set()).add(f"{day}-{int(n)}")
+            elif key:
+                plain.add(key)
+            keys.append(key)
+        out.append(",".join(keys))
+    if not pinned:
+        return rows
+    args.number = out if many else out[0]
+    return [r for r in rows if r.get("number") not in pinned or r["number"] in plain
+            or dated_number(r) in pinned[r["number"]]]
+
+
 def cmd_history(args) -> None:
     data = load()
     if args.week and not WEEK.match(args.week):
         die("--week looks like 2026-W49")
-    week = None if args.all else (args.week or iso_week(data, utcnow()))
+    # A matter number names a day, not the week it closed in: look in every week.
+    week = None if args.all or (args.number and not args.week) else (args.week or iso_week(data, utcnow()))
     rows = archived_rows(week)
     # Closed rows an older live file still holds (not migrated yet).
     rows += [r for r in data["choices"] if r["status"] != "open"
              and (week is None or iso_week(data, parse_stamp(r.get("updatedAt")) or utcnow()) == week)]
+    rows = pin_years(rows, args)
     rows.sort(key=lambda r: r.get("updatedAt") or "")
     show(rows, args, f"No closed choices{' in ' + week if week else ''}.")
 
