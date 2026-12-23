@@ -165,11 +165,11 @@ class ChoicesTest(unittest.TestCase):
         self.assertEqual(len(backups), 1)
         self.assertEqual(backups[0].stat().st_mode & 0o777, 0o600)
         live = self.data()
-        self.assertEqual([r["id"] for r in live["choices"]], ["old-KA"])
+        self.assertEqual([r["id"] for r in live["choices"]], ["261203-2-KA-old"])
         self.assertEqual(live["choices"][0]["number"], "1203-2")
         self.assertEqual(live["days"]["2026-12-03"], 2)
         arch = json.loads((self.home / "choices-archive" / "choices-2026-W49.json").read_text())
-        self.assertEqual([(r["id"], r["number"]) for r in arch["choices"]], [("old-KC", "1203-1")])
+        self.assertEqual([(r["id"], r["number"]) for r in arch["choices"]], [("261203-1-KC-old", "1203-1")])
         self.assertIn("already up to date", self.run_cli("migrate").stdout)
         self.run_cli("answer", "KA")
         self.assertEqual(self.add()[1], "1205-1")
@@ -288,6 +288,116 @@ class ChoicesTest(unittest.TestCase):
         self.now = "2026-12-06T10:00:00Z"
         self.assertEqual(self.add()[2], ["AA", "AB"])
         self.assertEqual(list(self.data()["dayLetters"]), ["2026-12-06"])
+
+    # ---------- row ids ----------
+
+    def test_row_id_carries_date_number_and_letter(self):
+        row_id, number, letters = self.add(item="hero-copy")
+        self.assertEqual((row_id, number, letters), ("261205-1-AA-hero-copy", "1205-1", ["AA", "AB"]))
+        self.assertEqual(self.data()["choices"][0]["id"], row_id)
+
+    def test_same_item_and_letter_on_later_days_all_archive(self):
+        # Letters come back, so one item gets AA again: the next day (same
+        # archive week) and a year later (same MMDD-N too).
+        days = ["2026-12-05T10:00:00Z", "2026-12-06T10:00:00Z", "2027-12-05T10:00:00Z"]
+        ids = []
+        for i, now in enumerate(days):
+            self.now = now
+            row_id, _, letters = self.add(item="x", context=f"Matter {i}.")
+            self.assertEqual(letters, ["AA", "AB"])
+            ids.append(row_id)
+            self.run_cli("drop", row_id)
+        self.assertEqual(ids, ["261205-1-AA-x", "261206-1-AA-x", "271205-1-AA-x"])
+        self.assertEqual([r["id"] for r in self.archive("2026-W49")], ids[:2])
+        rows = json.loads(self.run_cli("history", "--all", "--json").stdout)
+        self.assertEqual(sorted(r["id"] for r in rows), sorted(ids))
+        self.assertIn("**1206-1.** Matter 1. (dropped)", self.run_cli("history", "--number", "1206-1").stdout)
+        both = self.run_cli("history", "--number", "1205-1").stdout
+        self.assertIn("Matter 0.", both)
+        self.assertIn("Matter 2.", both)
+        one = self.run_cli("history", "--number", "261205-1").stdout
+        self.assertEqual(one.strip(), "**1205-1.** Matter 0. (dropped)\n"
+                                      "- **AA.** **(recommended)** option 0\n- **AB.** option 1\n\n"
+                                      f"Details: {LINK}")
+        self.assertIn("Matter 2.", self.run_cli("history", "--number", "271205-1").stdout)
+
+    def test_dated_number_reaches_one_year(self):
+        self.add(context="Last year.")                 # 1205-1 on 2026-12-05: AA, AB
+        self.now = "2027-12-05T10:00:00Z"
+        self.add(context="This year.")                 # 1205-1 again: AC, AD (AA, AB still open)
+        out = self.run_cli("edit", "261205-1", "--context", "Last year, edited.").stdout
+        self.assertTrue(out.startswith("**1205-1.** Last year, edited.\n- **AA.**"))
+        self.assertIn("This year.", self.run_cli("resolve", "1205-1").stdout)       # the newest
+        self.assertIn("Last year, edited.", self.run_cli("resolve", "261205-1").stdout)
+        self.run_cli("answer", "1205-1", "AC")         # MMDD-N: the newest year
+        self.run_cli("answer", "261205-1", "AA")
+        rows = json.loads(self.run_cli("history", "--number", "1205-1", "--json").stdout)
+        self.assertEqual(sorted((r["id"], r["picked"]) for r in rows),
+                         [("261205-1-AA-item-a", "AA"), ("271205-1-AC-item-a", "AC")])
+        res = self.run_cli("drop", "261205-1", ok=False)
+        self.assertIn("already closed", res.stderr)
+        self.run_cli("drop", "261205-9", ok=False)
+
+    def test_archive_never_drops_a_row(self):
+        _, number, _ = self.add(context="First.")
+        self.run_cli("drop", number)
+        archived = self.archive()[0]
+        # The same row arriving again (a save that stopped halfway) is not doubled.
+        data = self.data()
+        data["choices"].append(archived)
+        (self.home / "choices.json").write_text(json.dumps(data))
+        self.add(context="Second.")
+        self.assertEqual(len(self.archive()), 1)
+        # A different row with an id that is already archived is kept too.
+        data = self.data()
+        data["choices"][0]["id"] = archived["id"]
+        (self.home / "choices.json").write_text(json.dumps(data))
+        res = self.run_cli("drop", "1205-2")
+        self.assertIn(f"id {archived['id']} is already in choices-2026-W49.json", res.stderr)
+        rows = self.archive()
+        self.assertEqual([r["context"] for r in rows], ["First.", "Second."])
+        self.assertEqual(rows[1]["id"], archived["id"] + "-2")
+
+    def write_version_2(self):
+        def row(row_id, number, day, letters, status):
+            return {"id": row_id, "itemId": "x", "number": number, "numberDay": day,
+                    "title": None, "context": f"Matter {number}.", "question": None,
+                    "options": [{"letter": l, "meaning": l.lower()} for l in letters],
+                    "recommended": letters[0], "threadLink": LINK, "threadId": "thread-a",
+                    "messageId": None, "status": status, "picked": None, "note": None,
+                    "createdAt": f"{day}T09:00:00Z", "updatedAt": f"{day}T09:00:00Z"}
+        live = {"version": 2, "days": {"2026-12-03": 1, "2026-12-04": 1}, "dayLetters": {},
+                "reservations": {}, "choices": [row("x-AA", "1204-1", "2026-12-04", ["AA", "AB"], "open")]}
+        (self.home / "choices.json").write_text(json.dumps(live))
+        arch = self.home / "choices-archive" / "choices-2026-W49.json"
+        arch.parent.mkdir()
+        arch.write_text(json.dumps({"version": 2, "week": "2026-W49", "choices": [
+            row("x-AC", "1203-1", "2026-12-03", ["AC", "AD"], "dropped")]}))
+        return arch
+
+    def test_migrate_gives_version_2_ids_the_dated_format(self):
+        arch = self.write_version_2()
+        before = (self.home / "choices.json").read_text()
+        self.assertIn("**1204-1.** Matter 1204-1.", self.run_cli("list").stdout)
+        self.assertEqual((self.home / "choices.json").read_text(), before)  # list does not write
+        self.assertIn("new ids in 1 archive files", self.run_cli("migrate").stdout)
+        live = self.data()
+        self.assertEqual((live["version"], [r["id"] for r in live["choices"]]), (3, ["261204-1-AA-x"]))
+        stored = json.loads(arch.read_text())
+        self.assertEqual((stored["version"], [r["id"] for r in stored["choices"]]), (3, ["261203-1-AC-x"]))
+        self.assertEqual(len(list(self.home.glob("choices.json.bak-*"))), 1)
+        self.assertEqual(len(list(arch.parent.glob("choices-2026-W49.json.bak-*"))), 1)
+        self.assertIn("already up to date", self.run_cli("migrate").stdout)
+        rows = json.loads(self.run_cli("history", "--all", "--json").stdout)  # backups aren't read
+        self.assertEqual([r["id"] for r in rows], ["261203-1-AC-x"])
+
+    def test_any_write_on_version_2_migrates_the_archive_too(self):
+        arch = self.write_version_2()
+        self.run_cli("answer", "AA")
+        stored = json.loads(arch.read_text())
+        self.assertEqual(sorted(r["id"] for r in stored["choices"]), ["261203-1-AC-x", "261204-1-AA-x"])
+        self.assertEqual(stored["version"], 3)
+
 
 if __name__ == "__main__":
     unittest.main()
