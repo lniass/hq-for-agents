@@ -87,7 +87,7 @@ rule on in its next follow-up.
 |---|---|
 | [SETUP_PROMPT.md](SETUP_PROMPT.md) | The prompt you paste into your agent |
 | [templates/HQ.md](templates/HQ.md) | The rulebook HQ follows: role, modes, board, workers, sweep and idle backoff, gates, handoff, choice questions and the open-choices registry |
-| [templates/state.json](templates/state.json) | The registry: HQ thread id, board URL, watchdog id, mode, thresholds, the HQ thread's title prefix (`hqTitlePrefix`, default `#HQ`), plus the optional chat style (`chatStyle`) and threads the user keeps settled (`keepSettled`) |
+| [templates/state.json](templates/state.json) | The registry: HQ thread id, board URL, watchdog id, mode, thresholds, the HQ thread's title prefix (`hqTitlePrefix`, default `#HQ`), plus the optional chat style (`chatStyle`), threads the user keeps settled (`keepSettled`) or open (`keepOpen`), and the thread-cleanup settings (`cleanup`) |
 | [templates/context_check.py](templates/context_check.py) | Checks a thread's context size and says when to hand off |
 | [templates/install_hook.py](templates/install_hook.py) | Optional: installs the zero-token Stop hook for Claude Code or Codex |
 | [tests/](tests/) | Tests for the context check, hook installer and choices registry (stdlib `unittest`) |
@@ -123,6 +123,10 @@ rule on in its next follow-up.
   taste or truly ambiguous decisions, decide the rest and report them in
   one `Decided:` line, raise at most 2 new matters per message, and keep a
   standing-decisions table so you never answer the same question twice.
+- **Thread cleanup.** Say "clean up threads": one worker writes a dated
+  ledger of each idle thread's recommendations, choices and next steps, puts
+  what is still open on the board, and settles only what is safe to settle.
+  The first run waits for your OK.
 - **Gates.** Deploys, migrations, production settings, SSH, deletes and
   spending always wait for you, in every mode.
 - **Tap-friendly choices.** Each matter you have to decide gets a dated

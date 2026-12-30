@@ -13,5 +13,10 @@
   "contextCheckEveryMessages": 10,
   "contextHooks": [],
   "chatStyle": null,
-  "keepSettled": {}
+  "keepSettled": {},
+  "keepOpen": {},
+  "cleanup": {
+    "ledgerDir": null,
+    "firstRunApprovedAt": null
+  }
 }
