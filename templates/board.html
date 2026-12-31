@@ -1,3 +1,6 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>HQ Board</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -78,12 +81,13 @@ details summary { cursor: pointer; color: var(--muted); font-size: 0.85rem; }
     <h1>HQ Board</h1>
     <div class="status">
       <span>Last sweep: <b id="sweep">waiting for HQ</b></span>
+      <span>Snapshot: <b id="rendered">unknown</b></span>
       <span class="mode" id="mode">observe mode</span>
     </div>
     <p class="note" id="sweep-note">HQ keeps this board current. Items that need your decision appear first.</p>
   </header>
 
-  <div class="banner" id="banner">Loading the board…</div>
+  <div class="banner" id="banner" hidden>No items yet. HQ adds them on its next sweep.</div>
 
   <section class="lane-needs" id="lane-needs_you" hidden>
     <div class="lane-head"><h2>Needs you</h2><span class="count"></span></div>
@@ -105,6 +109,8 @@ details summary { cursor: pointer; color: var(--muted); font-size: 0.85rem; }
   </section>
 </div>
 
+<!-- board.py render replaces the placeholder with the board file's content. -->
+<script type="application/json" id="board-data">__BOARD_DATA__</script>
 <script>
 const LANES = ["needs_you", "in_progress", "ready", "done"];
 
@@ -126,12 +132,11 @@ function safeUrl(u) {
   try { const x = new URL(u); return x.protocol === "https:" ? x.href : null; } catch { return null; }
 }
 
-function renderItems(docs) {
+function renderItems(items) {
   const byLane = Object.fromEntries(LANES.map(l => [l, []]));
-  for (const d of docs) {
-    const v = d.data() || {};
+  for (const [id, v] of Object.entries(items)) {
     const lane = LANES.includes(v.lane) ? v.lane : "ready";
-    byLane[lane].push({ id: d.id, ...v });
+    byLane[lane].push({ id, ...v });
   }
   for (const lane of LANES) {
     const rows = byLane[lane].sort((a, b) => (a.order ?? 99) - (b.order ?? 99) || String(b.updatedAt || "").localeCompare(String(a.updatedAt || "")));
@@ -164,25 +169,15 @@ function renderItems(docs) {
   }
 }
 
-function renderMeta(snap) {
-  const v = snap.exists ? snap.data() : null;
-  if (!v) return;
+function renderMeta(v) {
   if (v.lastSweep) document.getElementById("sweep").textContent = fmtTime(v.lastSweep);
   if (v.mode) document.getElementById("mode").textContent = v.mode + " mode" + (v.watchdog === "paused" ? " \u00b7 sweeps paused" : "");
   if (v.note) document.getElementById("sweep-note").textContent = v.note;
 }
 
-(async () => {
-  const banner = document.getElementById("banner");
-  const db = await claude.use("db");
-  if (!db) { banner.textContent = "Sign in to claude.ai to see the board."; return; }
-  const slow = setTimeout(() => { banner.textContent = "The board can't be reached yet. It will appear when the connection returns."; banner.hidden = false; }, 10000);
-  db.collection("items").onSnapshot(snap => {
-    if (!snap.metadata.fromCache) clearTimeout(slow);
-    banner.hidden = !snap.empty;
-    if (snap.empty) banner.textContent = "No items yet. HQ adds them on its next sweep.";
-    renderItems(snap.docs);
-  }, err => { clearTimeout(slow); banner.hidden = false; banner.textContent = "The board couldn't load (" + err.code + ")."; });
-  db.doc("meta/hq").onSnapshot(renderMeta, () => {});
-})();
+const board = JSON.parse(document.getElementById("board-data").textContent);
+document.getElementById("rendered").textContent = fmtTime(board.renderedAt) || "unknown";
+document.getElementById("banner").hidden = Object.keys(board.items).length > 0;
+renderItems(board.items);
+renderMeta(board.meta || {});
 </script>

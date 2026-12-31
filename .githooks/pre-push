@@ -1,0 +1,4 @@
+#!/bin/sh
+# Stops a push that contains HQ board data. Enable once per clone:
+#   git config core.hooksPath .githooks
+exec python3 -I "$(git rev-parse --show-toplevel)/templates/board.py" check-push "$@"

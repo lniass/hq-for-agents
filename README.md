@@ -47,7 +47,7 @@ them, scheduled tasks and a shared store.
 
 1. Open [SETUP_PROMPT.md](SETUP_PROMPT.md).
 2. Copy everything below the line and paste it into a Claude thread.
-3. It installs the files into `~/hq/`, publishes the board, launches the HQ
+3. It installs the files into `~/hq/`, creates the board, launches the HQ
    thread and creates the watchdog. HQ starts in **observe** mode, so it
    proposes and you approve.
 
@@ -91,13 +91,40 @@ rule on in its next follow-up.
 | [templates/context_check.py](templates/context_check.py) | Checks a thread's context size and says when to hand off |
 | [templates/install_hook.py](templates/install_hook.py) | Optional: installs the zero-token Stop hook for Claude Code or Codex |
 | [tests/](tests/) | Tests for the context check, hook installer and choices registry (stdlib `unittest`) |
-| [templates/board.html](templates/board.html) | The board page (four lanes, Needs you first) |
+| [templates/board.py](templates/board.py) | Reads and writes the board file (`list`, `get`, `put`, `apply`, `meta`, `prune`, `render`, `import`, `check-push`) |
+| [templates/board.html](templates/board.html) | The optional read-only board page (four lanes, Needs you first) |
 | [templates/hq-skill.md](templates/hq-skill.md) | The `/hq` command |
 | [templates/choices.py](templates/choices.py) | Helper for the open-choices registry (`add`, `answer`, `drop`, `list`, `resolve`, `edit`, `rehome`, `history`, `reserve`, `migrate`) |
 | [templates/choices.json](templates/choices.json) | The open-choices registry, empty to start |
 | [templates/skills/generate-secret/](templates/skills/generate-secret/) | Optional: create secrets without showing them in chat |
 | [templates/skills/caveman/](templates/skills/caveman/) | Optional: a terse chat style that saves output tokens |
 | [docs/adapting.md](docs/adapting.md) | How to run HQ outside T3 Code |
+
+## The board file
+
+The board is `~/hq/board.json`, so any agent that can run Python can read and
+write it, several at once. Each item has a version, a stale write is refused,
+and the last 30 states are kept in `~/hq/board-backups/`. If you want a page,
+`python3 -I ~/hq/board.py render` builds one from the file; it shows a
+snapshot and nothing reads it back.
+
+**Your board never goes into git.** The helper refuses to write inside a git
+repository unless the path is ignored. If you fork or contribute to this repo,
+enable the push guard once per clone:
+
+```
+git config core.hooksPath .githooks
+```
+
+It refuses a push whose commits contain a board file, a copy of one under
+another name, or a raw export of a board database.
+
+**Moving from the older Artifact-database board.** Save the `items` collection
+(and `meta`) with your agent's database list tool, one JSON document per line,
+then run `board.py import <items file> --meta <meta file>` and
+`board.py import <items file> --check`. Update `~/hq/HQ.md` to section 3 of
+the template. `--merge` later picks up rows written to the old database after
+the import.
 
 ## How it works
 

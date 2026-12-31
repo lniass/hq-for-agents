@@ -8,7 +8,7 @@ tool. The rulebook names T3 tools; swap them for whatever your setup has.
 | Separate agent sessions | threads (`t3_thread_launch`, `t3_thread_read`) | sessions, tabs, containers, tmux panes |
 | Messages between sessions | `t3_thread_send` | a queue, a shared inbox file, a webhook |
 | A one-time scheduled wake-up | `schedule_task` with `type: "once"` | a scheduler that accepts a future timestamp |
-| A shared store for the board | an Artifact page with a database (`ArtifactData`) | a JSON file, a SQLite table, a GitHub Project, a Notion page |
+| A shared store for the board | `~/hq/board.json` through `templates/board.py` | the same: any agent that can run Python on the machine |
 
 ## What carries over unchanged
 - **Router only.** HQ coordinates and never does the work itself.
@@ -36,15 +36,14 @@ tool. The rulebook names T3 tools; swap them for whatever your setup has.
 - **Thread titles.** The live HQ thread is titled `#HQ: <summary>`. If your
   app rejects `#` in titles, set `hqTitlePrefix` to `HQ` in state.json once
   per machine; HQ.md takes the prefix from there.
-- **Board tools without `ArtifactData`.** Some hosts reach the board through
-  the claude-artifacts MCP server, not the `ArtifactData` tool. There, read
-  with `db_query`, `db_list` or `db_get` and write with `db_write`, passing
-  the board artifact's slug. Keep the slug in state.json as `boardSlug`. One
-  `db_write` call (up to 50 ops) is the sweep's single batch, and every op
-  on an existing doc needs `ifVersion` from your latest read.
-- **The board page.** `templates/board.html` reads a claude.ai Artifact
-  database (`claude.use("db")`). For a JSON file, a static page or a CLI that
-  prints the lanes works just as well.
+- **The board.** `templates/board.py` (stdlib, `fcntl` locking, so Unix-like
+  systems) reads and writes one JSON file, so no agent-specific tool is
+  needed. Every writer must be on the same machine with write access to
+  `~/hq`; a sandboxed agent needs that folder allowed. Cloud sessions can't
+  reach it, so have them report to HQ instead.
+- **The board page.** Optional. `board.py render` writes a self-contained
+  HTML file from `templates/board.html`. Open it locally or publish it
+  anywhere private. It is a snapshot, not a live view.
 - **The context check.** `templates/context_check.py` is agent-neutral: a
   core (threshold, handoff on any turn at or over it, check cadence that
   halves at 80%) plus one small reader per agent log format.
