@@ -68,6 +68,7 @@ LOCK = HQ_HOME / "board.json.lock"
 BACKUPS = HQ_HOME / "board-backups"
 VIEW = HQ_HOME / "board-view.html"
 KEEP_BACKUPS = 30
+PRUNE_DAYS = 14
 
 KIND = "hq-board"
 LANES = ("needs_you", "in_progress", "ready", "done")
@@ -81,7 +82,8 @@ CONFLICT = 3
 # thread ids as they appear in a raw database export.
 BOARD_FILE = re.compile(r"(^|/)(board\.json(\.lock)?|board-view\.html|board-items[^/]*\.jsonl)$"
                         r"|(^|/)board-backups/")
-BOARD_CONTENT = re.compile(rb'"kind"\s*:\s*"hq-board"|"ownerThreadId"\s*:\s*"mcp:')
+BOARD_CONTENT = re.compile(rb'"kind"\s*:\s*"hq-board"|"ownerThreadId"\s*:\s*"mcp:'
+                           rb'|"data"\s*:\s*\{[^\n]*"lane"\s*:\s*"(needs_you|in_progress|ready|done)"')
 
 
 def die(msg: str, code: int = 1) -> None:
@@ -126,7 +128,9 @@ def load() -> dict:
 @contextmanager
 def locked():
     HQ_HOME.mkdir(parents=True, exist_ok=True)
-    refuse_tracked_path(BOARD)
+    # Everything a write can leave behind holds, or sits next to, board data.
+    for path in (BOARD, LOCK, BACKUPS / "board-00000000.json", HQ_HOME / ".board.0.tmp"):
+        refuse_tracked_path(path)
     with open(LOCK, "a", encoding="utf-8") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         try:
@@ -137,12 +141,13 @@ def locked():
 
 def refuse_tracked_path(path: Path) -> None:
     """Dies if git could pick the file up: inside a work tree and not ignored."""
+    folder = next(p for p in path.parents if p.is_dir())  # may not exist yet
+
     def git(*args: str) -> int:
-        return subprocess.run(["git", "-C", str(path.parent), *args],
-                              capture_output=True).returncode
+        return subprocess.run(["git", "-C", str(folder), *args], capture_output=True).returncode
     if not shutil.which("git") or git("rev-parse", "--is-inside-work-tree") != 0:
         return
-    if git("check-ignore", "-q", path.name) != 0:
+    if git("check-ignore", "-q", str(path.relative_to(folder))) != 0:
         die(f"{path} is inside a git repository and not ignored. The board must not "
             "be committed: set HQ_HOME to a folder outside any repository.")
 
@@ -219,12 +224,18 @@ def merge_fields(record: dict, changes: dict) -> None:
 def change_item(board: dict, op: dict) -> str:
     """Applies one op to the loaded board and returns its report line."""
     item_id = str(op.get("id", ""))
-    if not ITEM_ID.match(item_id):
-        die(f"item id {item_id!r}: use a short kebab-case slug")
+    unknown = sorted(set(op) - {"id", "ifVersion", "set", "delete"})
+    if unknown:
+        die(f"{item_id}: unknown key(s) in the op: {', '.join(unknown)}")
     item = board["items"].get(item_id)
+    # Imported ids keep whatever shape they had; only new ones must be slugs.
+    if item is None and not ITEM_ID.match(item_id):
+        die(f"item id {item_id!r}: use a short kebab-case slug")
     check_version(item, op.get("ifVersion"), item_id)
     if op.get("delete"):
-        board["items"].pop(item_id, None)
+        if item is None:
+            die(f"{item_id}: no such item to delete")
+        del board["items"][item_id]
         next_revision(board)
         return f"{item_id} deleted"
     changes = dict(op.get("set") or {})
@@ -257,6 +268,13 @@ def change_meta(board: dict, changes: dict, expected: int | None) -> str:
 
 def apply_batch(batch: dict) -> list[str]:
     ops, meta = batch.get("ops") or [], batch.get("meta")
+    unknown = sorted(set(batch) - {"ops", "meta"})
+    if meta:
+        unknown += sorted(set(meta) - {"ifVersion", "set"})
+    if unknown:
+        die(f"unknown key(s) in the batch: {', '.join(unknown)}")
+    if meta is not None and not meta.get("set"):
+        die('meta changes go under "set"')
     if not ops and not meta:
         die("nothing to apply: give ops and/or meta")
     with locked():
@@ -350,8 +368,12 @@ def cmd_meta(args) -> None:
     print(apply_batch({"meta": {"set": changes, "ifVersion": args.if_version}})[0])
 
 
+def prune_cutoff(days: int = PRUNE_DAYS) -> datetime:
+    return parse_stamp(now_stamp()) - timedelta(days=days)
+
+
 def cmd_prune(args) -> None:
-    cutoff = parse_stamp(now_stamp()) - timedelta(days=args.days)
+    cutoff = prune_cutoff(args.days)
     with locked():
         board = load()
         old = [i for i, r in board["items"].items() if r.get("lane") == "done"
@@ -429,13 +451,19 @@ def cmd_import(args) -> None:
         board = load()
         if args.replace:
             board["items"], board["meta"] = {}, {"version": 0}
-        taken = 0
+        taken, added = 0, []
         for item_id, data in docs.items():
             item = board["items"].get(item_id)
-            if args.merge and item is not None:
-                new, old = parse_stamp(data.get("updatedAt")), parse_stamp(item.get("updatedAt"))
-                if not new or (old and new <= old):
-                    continue
+            if args.merge:
+                new = parse_stamp(data.get("updatedAt"))
+                if item is None:
+                    if data.get("lane") == "done" and new and new < prune_cutoff():
+                        continue  # most likely pruned here already
+                    added.append(item_id)
+                else:
+                    old = parse_stamp(item.get("updatedAt"))
+                    if not new or (old and new <= old):
+                        continue
             # Fields are kept as they are, including ones put would refuse.
             board["items"][item_id] = {**data, "version": next_revision(board)}
             taken += 1
@@ -443,6 +471,8 @@ def cmd_import(args) -> None:
             board["meta"] = {**meta, "version": next_revision(board)}
         save(board)
     print(f"imported {taken} of {len(docs)} items; the board has {len(board['items'])}")
+    if added:
+        print(f"added (check none was removed on purpose): {', '.join(added)}")
     odd = [i for i, r in board["items"].items() if r.get("lane") not in LANES]
     if odd:
         print(f"unknown lane, shown under ready: {', '.join(odd)}")
@@ -457,7 +487,7 @@ def git_output(*args: str) -> bytes:
     return result.stdout
 
 
-def pushed_files(ref_lines: list[str]) -> list[tuple[str, str]]:
+def pushed_files(ref_lines: list[str], remote_name: str) -> list[tuple[str, str]]:
     """(revision, path) for every file added or changed by the commits a
     pre-push hook is told about, so a file removed again later still counts."""
     files = []
@@ -467,10 +497,11 @@ def pushed_files(ref_lines: list[str]) -> list[tuple[str, str]]:
             continue
         local, remote = parts[1], parts[3]
         known = subprocess.run(["git", "cat-file", "-e", remote], capture_output=True).returncode == 0
-        span = [local, f"^{remote}"] if known else [local, "--not", "--remotes"]
+        # Only what this remote already has is skipped, not what another one has.
+        span = [local, f"^{remote}"] if known else [local, "--not", f"--remotes={remote_name}"]
         for commit in git_output("rev-list", *span).decode().split():
             names = git_output("diff-tree", "-r", "-m", "--root", "--no-commit-id", "--name-only",
-                               "--no-renames", "--diff-filter=AM", "-z", commit)
+                               "--no-renames", "--diff-filter=AMT", "-z", commit)
             files += [(commit, n) for n in names.decode().split("\0") if n]
     return files
 
@@ -479,7 +510,9 @@ def cmd_check_push(args) -> None:
     if args.all:
         files = [("", n) for n in git_output("ls-files", "-z").decode().split("\0") if n]
     else:
-        files = pushed_files(sys.stdin.read().splitlines())
+        # git passes the remote's name (or its URL) as the hook's first argument.
+        files = pushed_files(sys.stdin.read().splitlines(),
+                             args.remote[0] if args.remote else "origin")
     bad = set()
     for commit, name in files:
         if BOARD_FILE.search(name):
@@ -535,7 +568,7 @@ def main() -> None:
     mt.set_defaults(func=cmd_meta)
 
     pr = sub.add_parser("prune", help="drop old done items")
-    pr.add_argument("--days", type=int, default=14)
+    pr.add_argument("--days", type=int, default=PRUNE_DAYS)
     pr.set_defaults(func=cmd_prune)
 
     rn = sub.add_parser("render", help="write the read-only HTML view")
@@ -554,7 +587,7 @@ def main() -> None:
 
     cp = sub.add_parser("check-push", help="git pre-push guard against committed board data")
     cp.add_argument("--all", action="store_true", help="check the tracked files instead")
-    cp.add_argument("remote", nargs="*", help="pre-push hook arguments (unused)")
+    cp.add_argument("remote", nargs="*", help="pre-push hook arguments: remote name, URL")
     cp.set_defaults(func=cmd_check_push)
 
     args = p.parse_args()

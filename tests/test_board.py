@@ -116,6 +116,14 @@ class WriteTest(BoardCase):
         self.run_cli("put", "item-c", "--title", "C", "--lane", "ready", code=1)
         self.assertEqual((self.home / "board.json").read_text(), "{half")
 
+    def test_silent_no_ops_are_refused(self):
+        self.add()
+        for batch in ({"meta": {"lastSweep": "now"}}, {"meta": {"set": {}}}, {"opps": []},
+                      {"ops": [{"id": "item-a", "ifVersion": 1, "lane": "done"}]},
+                      {"ops": [{"id": "item-b", "delete": True}]}):
+            self.run_cli("apply", stdin=json.dumps(batch), code=1)
+        self.assertEqual(self.board()["revision"], 1)
+
     def test_board_is_private_to_the_user(self):
         self.add()
         self.assertEqual((self.home / "board.json").stat().st_mode & 0o777, 0o600)
@@ -152,6 +160,18 @@ class ImportTest(BoardCase):
         self.run_cli("import", self.export(a={"title": "A", "lane": "done"}))
         res = self.run_cli("import", self.export(a={"title": "B", "lane": "done"}), "--check", code=1)
         self.assertIn("differs in title", res.stdout)
+
+    def test_imported_id_of_any_shape_can_still_be_changed(self):
+        self.run_cli("import", self.export(**{"Fix-Login": {"title": "A", "lane": "ready"}}))
+        self.run_cli("put", "Fix-Login", "--lane", "done", "--if-version", "1")
+
+    def test_merge_leaves_old_done_items_pruned(self):
+        self.run_cli("import", self.export(a={"title": "A", "lane": "ready"}))
+        res = self.run_cli("import", self.export(
+            old={"title": "O", "lane": "done", "updatedAt": "2026-11-01T00:00:00Z"},
+            late={"title": "L", "lane": "ready"}), "--merge")
+        self.assertIn("added", res.stdout)
+        self.assertEqual(sorted(self.board()["items"]), ["a", "late"])
 
     def test_merge_takes_only_newer_items(self):
         old, new = "2026-12-01T00:00:00Z", "2026-12-09T00:00:00Z"
@@ -203,6 +223,32 @@ class RepoGuardTest(BoardCase):
             head = self.commit(name, text)
             res = self.run_cli("check-push", stdin=self.push_line(head, base), code=1, cwd=self.repo)
             self.assertIn(name, res.stderr)
+
+    def test_backups_must_be_ignored_too(self):
+        self.home = self.repo / "hq"
+        (self.repo / ".gitignore").write_text("board.json\n")
+        self.run_cli("put", "a", "--title", "A", "--lane", "ready", code=1)
+
+    def test_push_catches_a_database_export_without_thread_ids(self):
+        base = self.git("rev-parse", "HEAD")
+        row = {"title": "private work", "lane": "ready"}
+        line = json.dumps({"id": "x", "data": row})
+        head = self.commit("export.txt", line)
+        self.run_cli("check-push", stdin=self.push_line(head, base), code=1, cwd=self.repo)
+
+    def test_push_catches_a_symlink_replaced_by_a_file(self):
+        (self.repo / "link").symlink_to("readme.md")
+        self.git("add", "link")
+        self.git("commit", "-q", "-m", "link")
+        base = self.git("rev-parse", "HEAD")
+        (self.repo / "link").unlink()
+        head = self.commit("link", json.dumps({"kind": "hq-" + "board"}))
+        self.run_cli("check-push", stdin=self.push_line(head, base), code=1, cwd=self.repo)
+
+    def test_push_ignores_what_only_another_remote_has(self):
+        head = self.commit("board.json", "{}")
+        self.git("update-ref", "refs/remotes/backup/main", head)
+        self.run_cli("check-push", "origin", "url", stdin=self.push_line(head), code=1, cwd=self.repo)
 
     def test_push_catches_a_file_removed_in_a_later_commit(self):
         base = self.git("rev-parse", "HEAD")
