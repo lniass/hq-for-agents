@@ -21,6 +21,7 @@ Clone the repo to a temporary folder, or download these raw files:
 - https://raw.githubusercontent.com/lniass/hq-for-agents/main/templates/HQ.md
 - https://raw.githubusercontent.com/lniass/hq-for-agents/main/templates/state.json
 - https://raw.githubusercontent.com/lniass/hq-for-agents/main/templates/context_check.py
+- https://raw.githubusercontent.com/lniass/hq-for-agents/main/templates/board.py
 - https://raw.githubusercontent.com/lniass/hq-for-agents/main/templates/board.html
 - https://raw.githubusercontent.com/lniass/hq-for-agents/main/templates/hq-skill.md
 - https://raw.githubusercontent.com/lniass/hq-for-agents/main/templates/choices.py
@@ -29,7 +30,7 @@ Clone the repo to a temporary folder, or download these raw files:
 
 Read each one fully before installing it. Then:
 - Create `~/hq/` (in the home folder of the user T3 runs as) and copy
-  `HQ.md`, `state.json`, `context_check.py`, `board.html`, `choices.py`,
+  `HQ.md`, `state.json`, `context_check.py`, `board.py`, `board.html`, `choices.py`,
   `choices.json` and `install_hook.py` into it.
   Set `createdAt` in state.json to today's date.
 - Copy `hq-skill.md` to `~/.claude/skills/hq/SKILL.md`.
@@ -62,12 +63,17 @@ Other agents: skip this; threads use the end-of-turn command instead.
   (`needs_you`, `in_progress`, `ready` or `done`), 1 to 3 plain sentences of
   detail, the thread that owns it, and any PR links with a one-sentence label.
 
-## 4. Publish the board
-Publish `~/hq/board.html` as a private Artifact with the shared database
-(`db` capability). Load the `artifact-capabilities` skill first. Put its URL in
-`boardUrl` in state.json. Then write the items from step 3, plus a `meta/hq`
-doc (`lastSweep`, `mode: "observe"`, `note`, `idleSweeps: 0`,
-`watchdog: "running"`), with one `ArtifactData` batch.
+## 4. Create the board
+The board is the file `~/hq/board.json`. Check that `~/hq` is not inside a git
+repository (the helper refuses to write there). Write the items from step 3
+and the meta record (`lastSweep`, `mode: "observe"`, `note`, `idleSweeps: 0`,
+`watchdog: "running"`) with one `python3 -I ~/hq/board.py apply` call, JSON on
+stdin (the format is at the top of `board.py`).
+
+Optional page: ask me whether I want to see the board in a browser. On yes,
+run `python3 -I ~/hq/board.py render`, publish `~/hq/board-view.html` as a
+private page (in Claude: an Artifact) and put its URL in `boardUrl` in
+state.json. It is read-only and shows the board as of the last publish.
 
 ## 5. Launch the HQ thread
 Use `t3_thread_launch` with the title `#HQ: <short summary of what it routes>`
@@ -77,8 +83,8 @@ this as the first message:
 
 > You are HQ, the router that coordinates all of this user's work threads.
 > Read ~/hq/HQ.md now and follow it for the life of this thread. The registry
-> is ~/hq/state.json and the board is the artifact named there. You start in
-> observe mode.
+> is ~/hq/state.json and the board is ~/hq/board.json, used through
+> ~/hq/board.py. You start in observe mode.
 > Setup tasks for this first turn:
 > 1. Read ~/hq/state.json. Add your own thread id and link if they are missing
 >    (`t3_thread_list` shows `currentThreadId`).
@@ -99,7 +105,8 @@ this as the first message:
 >    worker should take first.
 
 Wait for HQ's first turn to finish (`t3_thread_wait`). Then check that
-state.json has `hqThreadId`, `boardUrl` and `watchdogTaskId`.
+state.json has `hqThreadId` and `watchdogTaskId`, and that
+`python3 -I ~/hq/board.py list` shows the items.
 
 ## 6. Save it to memory
 Write a memory file `hq-router-setup.md` (type `reference`): where the rules,
@@ -117,5 +124,5 @@ onto the board instead of a parallel tracker. Add a one-line pointer in
   shell sandbox, run them outside it. Say so once and carry on.
 
 ## When done, reply with
-The HQ thread link, the board link, the watchdog's next run time, the
+The HQ thread link, the board page link if there is one, the watchdog's next run time, the
 "Needs you" list, and anything you couldn't set up.

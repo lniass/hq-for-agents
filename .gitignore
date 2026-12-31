@@ -1,2 +1,7 @@
 __pycache__/
 context-checks/
+board.json
+board.json.lock
+board-view.html
+board-backups/
+board-items*.jsonl

@@ -4,7 +4,6 @@
   "previousHqThreadId": null,
   "handoffAt": null,
   "boardUrl": null,
-  "boardSlug": null,
   "mode": "observe",
   "hqTitlePrefix": "#HQ",
   "watchdogTaskId": null,
